@@ -12,3 +12,69 @@ Claude Code と Codex で、手元の原稿や検証結果を PC 向けの HTML 
 既存資料を更新するときは、元の HTML と変更点を渡してください。原本を残して別名で保存します。表示検査と独立レビューが終わるまでは下書きです。本文は更新用データにも残るので、共有範囲を確認してください。
 
 Markdown の取り込みには markdown-it-py、Excel には openpyxl が必要です。同梱の書体は M PLUS 1p と Zen Maru Gothic です。ほかの Google Fonts を取得するときは通信が発生します。
+
+## macOS と Windows での導入
+
+Git と Python 3.9 以上を用意します。会社の PC では利用を許可されたアカウントと環境で実行してください。まず非公開リポジトリから main を読めることを確認します。
+
+```sh
+git ls-remote --exit-code https://github.com/iroha924/shiryo.git refs/heads/main
+```
+
+コミット ID が表示されたら、使うアプリのコマンドを実行します。すでに shiryo が登録されている場合は先に「登録元を変更する」を確認してください。
+
+### Claude Code
+
+```sh
+claude plugin marketplace add iroha924/shiryo
+claude plugin install shiryo@shiryo
+claude plugin list
+```
+
+### Codex
+
+```sh
+codex plugin marketplace add iroha924/shiryo --ref main
+codex plugin add shiryo@shiryo
+codex plugin list
+```
+
+アプリを再起動し、新しいセッションで Shiryo のテーマを確認してください。両方を使う場合は、表示される版が両方とも [plugin.json](plugin.json) の version と一致することを確認します。
+
+## 登録元を変更する
+
+現在の登録先を控え、ローカルの marketplace フォルダは残します。GitHub の読み取りに失敗したら、今の登録を変更しないでください。片方のアプリで導入と動作確認を終えてから、もう片方に進みます。
+
+Claude Code では次を実行し、上の Claude Code の導入手順に進みます。
+
+```sh
+claude plugin uninstall shiryo@shiryo
+claude plugin marketplace remove shiryo
+```
+
+Codex では次を実行し、上の Codex の導入手順に進みます。
+
+```sh
+codex plugin remove shiryo@shiryo
+codex plugin marketplace remove shiryo
+```
+
+途中で失敗したら、残っている登録を確認します。元に戻すには新しく追加した Shiryo の登録だけを同じ手順で外し、導入手順の marketplace add の引数を、控えておいたローカルフォルダの絶対パスに置き換えます。パスは二重引用符で囲み、ローカルの場合は --ref main を外します。再インストールされるのは、そのフォルダにある版です。
+
+## GitHub から更新する
+
+Claude Code では次のコマンドを使います。
+
+```sh
+claude plugin marketplace update shiryo
+claude plugin update shiryo@shiryo
+```
+
+Codex では次のコマンドを使います。
+
+```sh
+codex plugin marketplace upgrade shiryo
+codex plugin add shiryo@shiryo
+```
+
+更新後はアプリを再起動して版を確認します。
