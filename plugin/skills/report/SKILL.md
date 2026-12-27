@@ -1,6 +1,6 @@
 ---
 name: report
-description: Shiryo のPC用テンプレートでCSV・Excel・Markdownからの変換、手順書、議事録、提案書、日本語のHTML資料・AI評価レポート・検証結果を新規作成または更新する。既存の文書から横タブ、グラフ、フロー図、シーケンス図を備えた単体HTMLに移すときにも使う。レビューだけの依頼は同梱の review を使う。
+description: Shiryo のPC用テンプレートで画像・スクリーンショットの埋め込み、CSV・Excel・Markdownからの変換、手順書、議事録、提案書、日本語のHTML資料・AI評価レポート・検証結果を新規作成または更新する。既存の文書から横タブ、グラフ、フロー図、シーケンス図を備えた単体HTMLに移すときにも使う。レビューだけの依頼は同梱の review を使う。
 ---
 
 # Shiryo で資料を作る
@@ -41,7 +41,7 @@ Windows の PowerShell では python3 -B を py -3 -X utf8 -B に置き換える
 該当する項目はすべて、入力を組み立てる前に読む。
 
 - 任意項目、評価結果、集計値、考察には[基本項目と評価データ](references/input-format.md)を使う。
-- タブ、カード、表、出典、手順などを配置するときは[章の構成と見せ方](references/layouts.md)を読む。
+- 画像・スクリーンショット、タブ、カード、表、出典、手順などを配置するときは[章の構成と見せ方](references/layouts.md)を読む。
 - グラフや処理図を扱うときは[汎用グラフ](references/charts.md)、[フロー図とシーケンス図](references/diagrams.md)の該当する方を読む。両方ある場合は両方読む。
 - CSV、Excel、Markdown、または inspect が conversion_required を返した HTML には[変換手順](references/conversion.md)を使う。元資料と照合してから別名で作成する。
 - Shiryo 自身を紹介するときは[紹介資料の作例と構成](references/introduction.md)を確認する。

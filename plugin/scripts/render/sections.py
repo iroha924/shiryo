@@ -146,12 +146,14 @@ def panels(kind, values, destinations=None):
     return f'<{tag} class="{kind}">' + "".join(parts) + f'</{tag}>'
 
 
-def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None):
+def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None, images=False):
     allowed = "heading text note code list table chart source"
     if modern:
         allowed += " cards columns comparison timeline"
     if diagram:
         allowed += " diagram"
+    if images:
+        allowed += " image"
     fields(item, "", allowed)
     require(len(item) == 1, "one kind per block")
     key, value = next(iter(item.items()))
@@ -165,6 +167,15 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
                 '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3V15H5"/>'
                 '</svg>コピー</button></div>'
                 f'<pre class="code"><code>{escape(value)}</code></pre></div>')
+    if key == "image":
+        alt = escape(value["alt"])
+        caption = escape(value.get("caption", ""))
+        source = f'<small>出典　{escape(value["source"])}</small>' if "source" in value else ""
+        legend = f'<figcaption>{caption}{source}</figcaption>' if caption or source else ""
+        return (f'<figure class="photo"><button type="button" data-photo="{escape(value["id"])}" '
+                f'aria-haspopup="dialog" aria-label="拡大　{alt}"><img alt="{alt}">'
+                '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>'
+                f'</button>{legend}</figure>')
     if key == "diagram":
         return diagram(value)
     if key == "chart":
@@ -206,11 +217,11 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
     return f'<{tag} class="{key}">{escape(value)}</{tag}>'
 
 
-def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False):
-    return '<article class="box content">' + "".join(block(b, modern, destinations, icon, expanded, diagram, i if tables else None) for i, b in enumerate(page["blocks"])) + '</article>'
+def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False, images=False):
+    return '<article class="box content">' + "".join(block(b, modern, destinations, icon, expanded, diagram, i if tables else None, images) for i, b in enumerate(page["blocks"])) + '</article>'
 
 
-def revision_html(entries, themed=False, has_font=False):
+def revision_html(entries, themed=False, has_font=False, images=False):
     titles = dict(summary="要約", pages="自由タブ", order="表示順", labels="タブ名", discussion="考察",
                   title="タイトル", evaluation="評価", network="フロー図", sequence="シーケンス図",
                   flow="フロー図", scatter="散布図", heat="ヒートマップ", note="補足", source="出典",
@@ -219,6 +230,8 @@ def revision_html(entries, themed=False, has_font=False):
     for action, path in entries:
         label = "テーマ" if themed and path == "/theme" else "　›　".join(
             titles.get(s,s) for s in path.strip("/").split("/"))
+        if images and path.split("/")[1] == "imageDigests":
+            label = "画像" + ("　›　" + escape(path.split("/")[2]) if path.count("/") == 2 else "")
         if has_font and path == "/font":
             label = "フォント"
         items.append(f'<li><b>{action}</b><span>{escape(label)}</span></li>')

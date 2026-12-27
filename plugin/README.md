@@ -11,7 +11,7 @@ Claude Code と Codex で、手元の原稿や検証結果を PC 向けの HTML 
 
 既存資料を更新するときは、元の HTML と変更点を渡してください。原本を残して別名で保存します。表示検査と独立レビューが終わるまでは下書きです。本文は更新用データにも残るので、共有範囲を確認してください。
 
-Markdown の取り込みには markdown-it-py、Excel には openpyxl が必要です。同梱の書体は M PLUS 1p と Zen Maru Gothic です。ほかの Google Fonts を取得するときは通信が発生します。
+Markdown の取り込みには markdown-it-py、Excel には openpyxl、画像を含む資料の作成・更新・検査には Pillow が必要です。同梱の書体は M PLUS 1p と Zen Maru Gothic です。ほかの Google Fonts を取得するときは通信が発生します。
 
 ## macOS と Windows での導入
 

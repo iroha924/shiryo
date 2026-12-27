@@ -7,6 +7,7 @@ import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
+from core import images
 from core.storage import write_complete
 from render.sections import keys
 from review.checks import harness, identity, verify
@@ -30,8 +31,8 @@ def decode(raw):
     return data
 
 
-def matches_report(raw, doc, generator, bundle):
-    expected = render(doc, generator, bundle)
+def matches_report(raw, doc, generator, bundle, assets=None):
+    expected = render(doc, generator, bundle, images=assets)
     if generator in FONT_VERSIONS[:FONT_VERSIONS.index("1.9.3")] and "revision" in doc:
         # Verify the exact retired 88-character comparison statement without shipping its code.
         start = expected.rindex(DEFAULT_FONT_JS)
@@ -53,9 +54,11 @@ def load_report(raw, with_version=False, with_assets=False):
     if "fontAsset" in payload:
         require(payload["generator"] in FONT_VERSIONS and "font" in doc, "unexpected font asset")
     bundle = embedded(raw, payload)
-    require(matches_report(raw, doc, payload["generator"], bundle), "HTML differs from its data or assets; inspect manual edits before migration")
+    assets = payload.get("imageAssets", {})
+    require(isinstance(assets, dict), "invalid image assets")
+    require(matches_report(raw, doc, payload["generator"], bundle, assets), "HTML differs from its data or assets; inspect manual edits before migration")
     if with_assets:
-        return doc, payload["generator"], bundle
+        return doc, payload["generator"], bundle, assets
     return (doc, payload["generator"]) if with_version else doc
 
 
@@ -197,7 +200,25 @@ def comparison_text(original, changes):
     return "".join(values)
 
 
+def apply_patch(original, patch):
+    fields = set(patch)
+    require(fields in ({"id", "changes"}, {"id", "changes", "images"}) and patch["id"] == original["id"],
+            "patch document id mismatch")
+    changes = patch["changes"]
+    require(isinstance(changes, dict) and not (GENERATED | {"imageDigests"}).intersection(changes),
+            "reserved metadata")
+    replacements = patch.get("images", {})
+    require(isinstance(replacements, dict) and ("images" not in patch or replacements), "invalid patch.images")
+    updated = merge(original, changes) if changes or not replacements else original.copy()
+    images.bind(updated, replacements)
+    return updated
+
+
 def run(args):
+    if args.action == "image-info":
+        return images.read_image(args.input)[0]
+    inputs = getattr(args, "image", None)
+    assets = {}
     if args.action == "theme":
         return settings(decode, getattr(args, "choice", None))
     if args.action == "import":
@@ -218,11 +239,13 @@ def run(args):
     previous_chars = ""
     if getattr(args, "finish", None):
         try:
-            draft, _, draft_bundle = load_report(read(args.finish[0]), with_assets=True)
+            draft, _, draft_bundle, _ = load_report(read(args.finish[0]), with_assets=True)
         except ValueError as error:
             raise ValueError("draft changed") from error
     if args.action == "create":
         doc = decode(raw)
+        require("imageDigests" not in doc, "reserved image metadata")
+        assets = images.attach(doc, inputs, {})
         require(not GENERATED.intersection(doc), "comparison metadata is generated on update")
         for key in ("theme", "font"):
             if getattr(args, key, None):
@@ -235,18 +258,17 @@ def run(args):
             doc.setdefault("font", defaults["font"])
         generator = GENERATOR
     else:
-        doc, generator, bundle = load_report(raw, with_assets=True)
+        doc, generator, bundle, assets = load_report(raw, with_assets=True)
     result = {"id": doc.get("id")}
     patch_raw = None
     if args.action == "update":
         patch_raw = read(args.patch)
         patch = decode(patch_raw)
-        require(set(patch) == {"id", "changes"} and patch["id"] == doc["id"], "patch document id mismatch")
-        require(isinstance(patch["changes"], dict) and not GENERATED.intersection(patch["changes"]), "reserved metadata")
         doc = current(doc)
         doc.setdefault("theme", "classic")
         doc.setdefault("font", DEFAULT_FONT)
-        updated = merge(doc, patch["changes"])
+        updated = apply_patch(doc, patch)
+        assets = images.attach(updated, inputs, assets, patch.get("images", {}))
         require("theme" in updated and "font" in updated, "cannot delete theme or font")
         if doc["font"] != updated["font"]:
             bundle = None
@@ -271,7 +293,7 @@ def run(args):
             result["revision_check"] = "unverified"
         if args.original:
             previous = read(args.original)
-            before, _, previous_bundle = load_report(previous, with_assets=True)
+            before, _, previous_bundle, _ = load_report(previous, with_assets=True)
             original = current(before)
             if generator in FONT_VERSIONS and original.get("font") == doc.get("font"):
                 require(previous_bundle == bundle, "unexpected font asset change")
@@ -290,14 +312,12 @@ def run(args):
                 result["revision_check"] = "verified"
             if args.patch:
                 patch = decode(read(args.patch))
-                require(patch.get("id") == doc["id"] and set(patch) == {"id", "changes"}, "wrong patch")
-                require(isinstance(patch["changes"], dict) and not GENERATED.intersection(patch["changes"]), "reserved metadata")
-                expected = merge(original, patch["changes"])
+                expected = apply_patch(original, patch)
                 if "revision" in doc:
                     expected["revision"] = doc["revision"]
                     if generator in INTERACTIVE:
                         expected["previous_sha256"] = fingerprint(previous)
-                require(matches_report(raw, expected, generator, bundle), "unexpected changes")
+                require(matches_report(raw, expected, generator, bundle, assets), "unexpected changes")
         else:
             require(not args.patch, "--patch requires --original")
         result["status"] = "verified"
@@ -309,7 +329,7 @@ def run(args):
             bundle = draft_bundle
         elif bundle is None:
             bundle = resolve(doc["font"], save=False)
-        html = render(doc, bundle=bundle, previous=previous_chars)
+        html = render(doc, bundle=bundle, previous=previous_chars, images=assets)
         require(load_report(html) == doc, "round-trip failed")
         result["status"] = "draft"
         if args.finish or args.browser or args.brief or args.source:
@@ -347,6 +367,7 @@ def main():
     preview.add_argument("font")
     preview.add_argument("output", type=Path)
     preview.add_argument("--theme", choices=THEMES)
+    commands.add_parser("image-info").add_argument("input", type=Path)
     ingest = commands.add_parser("import")
     ingest.add_argument("input", type=Path)
     ingest.add_argument("--sheet")
@@ -362,6 +383,7 @@ def main():
             cmd.add_argument("patch", type=Path)
             cmd.add_argument("--show-changes", action="store_true")
         if action in ("create", "update"):
+            cmd.add_argument("--image", nargs=2, action="append", metavar=("ID", "PATH"))
             cmd.add_argument("output", type=Path)
             cmd.add_argument("--brief", type=Path)
             cmd.add_argument("--source", action="append", type=Path)

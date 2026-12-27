@@ -8,12 +8,14 @@ from core.fonts import face_css, check_content
 from render.presentation import choose_icon, link_summary, typeset
 from render.network import network
 from render.sections import panels, page_icon, check_options, keys, page_html, revision_html
+from core.images import verify_assets
 from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.9.4"
-TABLES = (GENERATOR,)
+GENERATOR = "1.9.5"
+IMAGES = (GENERATOR,)
+TABLES = ("1.9.4",) + IMAGES
 DEFAULT_FONT_JS = f"old.font ??= '{DEFAULT_FONT}'; "
 MULTIPLE = ("1.9.1", "1.9.2", "1.9.3") + TABLES
 PLOTS = ("1.9.0",) + MULTIPLE
@@ -158,7 +160,7 @@ def diagrams(doc, generator, identifier=None):
     return '<div class="pair">' + "".join(parts) + '</div>'
 
 
-def render(doc, generator=GENERATOR, bundle=None, previous=""):
+def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     facts = validate(doc, legacy=generator not in FONT_VERSIONS)
     require(generator in VIEWERS or "phases" not in doc.get("sequence", {}), "legacy sequence")
     require(generator in MODES or "theme" not in doc, "legacy theme")
@@ -166,6 +168,12 @@ def render(doc, generator=GENERATOR, bundle=None, previous=""):
     name = doc.get("font", DEFAULT_FONT)
     require((name == DEFAULT_FONT) == (bundle is None), "missing or unexpected font asset")
     record = {"generator": generator, "document": doc}
+    if generator in IMAGES:
+        verify_assets(doc, images if images is not None else {})
+        if images:
+            record["imageAssets"] = images
+    else:
+        require("imageDigests" not in doc and not images, "legacy image assets")
     if bundle:
         require(bundle[0]["family"] == name, "requested font differs from asset")
         record["fontAsset"] = bundle[0]
@@ -221,11 +229,11 @@ def render(doc, generator=GENERATOR, bundle=None, previous=""):
         extra = asset("styles/sections.css")
         for index, (key, page) in enumerate(doc.get("pages", {}).items()):
             body = page_html(page, modern, destinations - {key} if interactive else None, generator in FONT_VERSIONS,
-                             generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES)
+                             generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES, generator in IMAGES)
             icon = page_icon(page) if modern else (3, 4, 11, 0)[index % 4]
             pages.append((key, page["label"], icon, body))
         if "revision" in doc:
-            body = revision_html(doc["revision"], generator in MODES, generator in FONT_VERSIONS)
+            body = revision_html(doc["revision"], generator in MODES, generator in FONT_VERSIONS, generator in IMAGES)
             if interactive:
                 body = asset("templates/compare.html") + body
             pages.append(("changes", "変更点", 4, body))
@@ -266,6 +274,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous=""):
             if generator in FONT_VERSIONS:
                 compare = compare.replace("const labels = {", "const labels = {font:'フォント',")
                 compare = compare.replace("old.theme ??=", DEFAULT_FONT_JS + "old.theme ??=")
+            if generator in IMAGES:
+                compare = compare.replace("    const read = doc=>", asset("scripts/image-compare.js") + "\n    const read = doc=>")
             js += compare
     if generator in ("1.4.1",) + DIAGRAMS:
         extra += asset("styles/refinements.css")
@@ -309,6 +319,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous=""):
                 js += asset("legacy/viewer-1.8.js")
         else:
             js += asset("legacy/viewer-1.7.js")
+    if images:
+        extra += asset("styles/images.css")
+        js += "\n" + asset("scripts/images.js")
     if generator in TABLES:
         tables = [b["table"] for p in doc.get("pages", {}).values() for b in p["blocks"] if "table" in b]
         if tables:

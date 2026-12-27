@@ -92,7 +92,7 @@ def font_name(value):
 
 def validate(doc, legacy=False):
     fields(doc, "version id title summary",
-           "date subtitle source evaluation heat scatter flow sequence note discussion network pages labels order revision previous_sha256 theme font")
+           "date subtitle source evaluation heat scatter flow sequence note discussion network pages labels order revision previous_sha256 theme font imageDigests")
     allowed = ("classic",) if legacy else THEMES
     require(doc.get("theme", "classic") in allowed, "invalid theme")
     font_name(doc.get("font", DEFAULT_FONT))

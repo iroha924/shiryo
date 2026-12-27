@@ -1,0 +1,29 @@
+#report .photo{overflow:hidden;padding:0;box-shadow:none;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff)}
+.photo button{display:grid;place-items:center;position:relative;padding:0;width:100%;background:var(--raised,#f9f7f3);cursor:zoom-in}
+.photo img{display:block;max-width:100%;max-height:60vh;object-fit:contain}
+.photo svg{position:absolute;right:12px;top:12px;width:36px;height:36px;padding:7px;border:1px solid var(--line);border-radius:9px;color:var(--rust);background:var(--surface,#fff);stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none;box-shadow:0 1px 5px #0002}
+.photo button:hover svg,.photo button:focus-visible svg{border-color:currentColor}
+.photo figcaption{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 20px;min-height:0;margin:0;padding:12px 18px;border-color:var(--line);color:var(--ink)}
+.photo small{margin-left:auto;font-size:.8125rem}
+@media screen{
+ html:has(.photo-view[open]){overflow:hidden;scrollbar-gutter:auto}
+ .photo-view[open]{inset:0;margin:0;max-width:none;max-height:none;width:100vw;height:100vh;border:0;padding:0;color:var(--ink);background:var(--paper);display:flex;flex-direction:column;gap:14px}
+ .photo-bar{display:flex;align-items:center;gap:8px;background:var(--surface,#fff);border-bottom:1px solid var(--line);padding:12px 20px;font-size:.9rem}
+ .photo-bar strong{margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .photo-bar button{display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;height:36px;min-width:36px;padding:0 10px;white-space:nowrap;line-height:1}
+ .photo-bar button:is(:first-of-type,:nth-of-type(2),:last-child){font-size:1.15rem}
+ .photo-bar button:last-child{margin-left:10px}
+ .photo-bar button:enabled:hover,.photo-bar [aria-pressed=true]{background:var(--paper);color:var(--rust)}
+ .photo-bar :disabled{opacity:.45;cursor:default}
+ .photo-bar output{min-width:4.2em;text-align:center;font-variant-numeric:tabular-nums}
+ .photo-stage{display:flex;overflow:auto;min-height:0;flex:1;margin:0 16px;overscroll-behavior:contain}
+ .photo-stage:last-of-type,.photo-stage:has(+[hidden]){margin-bottom:14px}
+ .photo-stage img{flex:none;display:block;margin:auto;height:auto;max-width:none;align-self:flex-start}
+ .photo-caption{padding:0 20px 12px;color:var(--muted);font-size:.875rem;max-height:15vh;overflow:auto}
+}
+@media print{
+ .photo-view,.photo svg{display:none!important}
+ .photo button{display:block}
+ .photo img{margin:auto;max-height:65vh}
+ .photo{break-inside:avoid}
+}

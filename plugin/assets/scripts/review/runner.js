@@ -41,7 +41,8 @@ async function runChecks(reviewId, heights) {
         })
       }
       report.print = [...doc.querySelectorAll('[role=tabpanel]')].filter(panel =>
-        panel.offsetHeight && tablesPrinted(panel) && [...panel.querySelectorAll('.viewer figure')].every(f=>f.offsetHeight) && [...panel.querySelectorAll('details table')].every(t => t.offsetHeight)
+        panel.offsetHeight && tablesPrinted(panel) &&
+        [...panel.querySelectorAll('.photo img')].every(img => img.naturalWidth && img.offsetHeight) && [...panel.querySelectorAll('.viewer figure')].every(f=>f.offsetHeight) && [...panel.querySelectorAll('details table')].every(t => t.offsetHeight)
       ).map(panel => doc.getElementById(panel.getAttribute('aria-labelledby')).dataset.section)
       show()
     })

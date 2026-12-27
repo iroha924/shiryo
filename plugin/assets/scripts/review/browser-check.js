@@ -2,13 +2,13 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4'].includes(version)
+  const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version)
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
   const sections = tabs.map(tab => tab.dataset.section)
   if (!initial) failures.push('No selected tab')
   await document.fonts.ready
-  const responsive = version === '1.8.1' || ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4'].includes(version)
+  const responsive = version === '1.8.1' || ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version)
   const precise = responsive || version === '1.8.0'
   const modern = precise || version === '1.7.0'
   const current = modern || version === '1.6.0'
@@ -58,6 +58,25 @@ async function measure(window) {
       continue
     }
     await document.fonts.ready
+    for (const button of panel.querySelectorAll('[data-photo]')) {
+      const image = button.querySelector('img')
+      try {
+        await image.decode()
+        if (!image.alt.trim() || !image.getBoundingClientRect().width || image.offsetWidth > panel.clientWidth) failures.push(section+' image bounds')
+        button.click()
+        const viewer = document.querySelector('.photo-view')
+        const large = viewer.querySelector('img')
+        await large.decode()
+        const rect = large.getBoundingClientRect()
+        if (!rect.width || !rect.height || !viewer.open || large.src !== image.src || large.offsetHeight > viewer.clientHeight ||
+            large.offsetWidth > viewer.clientWidth) failures.push(section+' image viewer')
+        viewer.close()
+        await new Promise(resolve => window.requestAnimationFrame(resolve))
+      } catch {
+        failures.push(section+' image decode')
+        document.querySelector('.photo-view[open]')?.close()
+      }
+    }
     for (const sheet of panel.querySelectorAll('.sheet')) {
       const data = source.pages[section].blocks[sheet.dataset.block].table
       const count = () => sheet.querySelectorAll('tr[data-row]').length
@@ -233,7 +252,7 @@ async function measure(window) {
       if (svg.matches('.flow') && caption.getBoundingClientRect().top - frame.getBoundingClientRect().bottom > 40)
         failures.push(section + ' flow caption gap')
     }
-    if (['1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4'].includes(version)) {
+    if (['1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version)) {
       for (const li of panel.querySelectorAll('.timeline li')) {
         const marker = window.getComputedStyle(li,'::before')
         const title = li.querySelector('b')
@@ -308,7 +327,7 @@ async function measure(window) {
         const marks = chart.querySelectorAll('[data-tip]')
         if (!marks.length) continue
         const targets = new Set([marks[0], marks[marks.length-1]])
-        const plot = ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4'].includes(version) && chart.matches('.plot')
+        const plot = ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) && chart.matches('.plot')
         let points
         if (plot) {
           const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
