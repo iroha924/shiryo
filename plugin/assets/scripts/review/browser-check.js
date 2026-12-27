@@ -2,13 +2,13 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version)
+  const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5','1.10.0'].includes(version)
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
   const sections = tabs.map(tab => tab.dataset.section)
   if (!initial) failures.push('No selected tab')
   await document.fonts.ready
-  const responsive = version === '1.8.1' || ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version)
+  const responsive = version === '1.8.1' || ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5','1.10.0'].includes(version)
   const precise = responsive || version === '1.8.0'
   const modern = precise || version === '1.7.0'
   const current = modern || version === '1.6.0'
@@ -99,6 +99,15 @@ async function measure(window) {
       const expected = data.rows.filter(row => row.some(value => value.toLowerCase().includes(search.value)))
       if (count() !== Math.min(25, expected.length)) failures.push(section + ' table search')
       if (first) {
+        if (version === '1.10.0') {
+          const request = {row:data.rows.length - 1, col:0}
+          sheet.dispatchEvent(new window.CustomEvent('shiryo-find', {detail:request}))
+          if (Number(request.target?.closest('tr')?.dataset.row) !== request.row)
+            failures.push(section + ' search filtered row')
+          request.undo?.()
+          if (search.value !== 'shiryo-check' || count() !== Math.min(25, expected.length))
+            failures.push(section + ' search filter restore')
+        }
         const included = expected.includes(data.rows[0])
         if (sheet.querySelector('.st-tools select').value !== 'selected' ||
             sheet.querySelector('.st-download').disabled === included) failures.push(section + ' table selection scope')
@@ -252,7 +261,7 @@ async function measure(window) {
       if (svg.matches('.flow') && caption.getBoundingClientRect().top - frame.getBoundingClientRect().bottom > 40)
         failures.push(section + ' flow caption gap')
     }
-    if (['1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version)) {
+    if (['1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5','1.10.0'].includes(version)) {
       for (const li of panel.querySelectorAll('.timeline li')) {
         const marker = window.getComputedStyle(li,'::before')
         const title = li.querySelector('b')
@@ -327,7 +336,7 @@ async function measure(window) {
         const marks = chart.querySelectorAll('[data-tip]')
         if (!marks.length) continue
         const targets = new Set([marks[0], marks[marks.length-1]])
-        const plot = ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) && chart.matches('.plot')
+        const plot = ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5','1.10.0'].includes(version) && chart.matches('.plot')
         let points
         if (plot) {
           const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
@@ -382,5 +391,22 @@ async function measure(window) {
   if ([...document.fonts].some(font => font.status === 'error') ||
       fonts.some(font => font.status !== 'loaded')) failures.push('Font loading')
   initial?.click()
+  if (version === '1.10.0' && initial) {
+    const target = tabs.find(tab => tab !== initial) || initial
+    const key = (el, name) => el.dispatchEvent(new window.KeyboardEvent('keydown', {key:name, bubbles:true, cancelable:true}))
+    document.getElementById('find-open').click()
+    const query = document.querySelector('#find-box input')
+    query.value = target.querySelector('span').textContent
+    query.dispatchEvent(new window.Event('compositionend'))
+    const result = Array.from(document.querySelectorAll('.find-list [data-hit]')).find(b =>
+      b.querySelector('small').textContent === query.value + '　/　章')
+    if (result) result.click()
+    else key(query, 'Enter')
+    if (result && target.getAttribute('aria-selected') !== 'true') failures.push('search chapter')
+    if (document.getElementById('find-nav').hidden || !document.querySelector('.find-hit')) failures.push('search jump')
+    key(document, 'Escape')
+    if (initial.getAttribute('aria-selected') !== 'true' || document.querySelector('.find-hit, #find-box[open], #find-nav:not([hidden])'))
+      failures.push('search restore')
+  }
   return {width:innerWidth, height:window.innerHeight, sections, failures}
 }

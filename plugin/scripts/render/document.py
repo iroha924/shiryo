@@ -13,8 +13,9 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.9.5"
-IMAGES = (GENERATOR,)
+GENERATOR = "1.10.0"
+SEARCH = (GENERATOR,)
+IMAGES = ("1.9.5",) + SEARCH
 TABLES = ("1.9.4",) + IMAGES
 DEFAULT_FONT_JS = f"old.font ??= '{DEFAULT_FONT}'; "
 MULTIPLE = ("1.9.1", "1.9.2", "1.9.3") + TABLES
@@ -326,8 +327,18 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         tables = [b["table"] for p in doc.get("pages", {}).values() for b in p["blocks"] if "table" in b]
         if tables:
             extra += asset("styles/tables.css")
-            js += "\n" + asset("scripts/tables.js")
+            runtime = asset("scripts/tables.js")
+            if generator in SEARCH:
+                marker = "  const paper=el('div','st-paper')"
+                require(runtime.count(marker) == 1, "unexpected table runtime")
+                runtime = runtime.replace(marker, asset("scripts/table-search.js") + marker)
+                runtime = runtime.replace("function print(){", "function print(){report.dispatchEvent(new Event('shiryo-print'))")
+            js += "\n" + runtime
             previous += "".join(cell for data in tables for row in data["rows"][25:] for cell in row)
+    if generator in SEARCH:
+        metadata = metadata.replace("</button>", "</button>" + asset("templates/search.html"), 1)
+        extra += asset("styles/search.css")
+        js += "\n" + asset("scripts/search.js")
     if generator in FONT_VERSIONS:
         theme_attr += f' data-font="{name}"'
         js = js.replace("⌘C", "Cmd+C")

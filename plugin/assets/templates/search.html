@@ -1,0 +1,20 @@
+<button id="find-open" type="button" aria-haspopup="dialog" aria-label="資料内を検索" title="資料内を検索 (Ctrl / Cmd + K)">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+</button>
+<dialog id="find-box" aria-label="資料内を検索">
+ <div class="find-line">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+  <input type="search" placeholder="資料内を検索" aria-label="検索語" autocomplete="off" autofocus>
+  <button type="button" aria-label="検索を終了して元の位置に戻る">Esc</button>
+ </div>
+ <div class="find-state" role="status"></div>
+ <div class="find-list" role="group" aria-label="検索結果"></div>
+ <div class="find-keys"><kbd>↑</kbd><kbd>↓</kbd> 選択　<kbd>Enter</kbd> 移動　<kbd>Esc</kbd> 終了</div>
+</dialog>
+<div id="find-nav" role="group" aria-label="検索結果の移動" hidden>
+ <button type="button" title="検索結果の一覧に戻る"></button>
+ <output></output>
+ <button type="button" aria-label="前の一致" title="前の一致"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+ <button type="button" aria-label="次の一致" title="次の一致"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+ <button type="button" aria-label="検索を終了して元の位置に戻る" title="検索を終了して元の位置に戻る (Esc)"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+</div>
