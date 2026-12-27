@@ -18,10 +18,10 @@ Markdown の取り込みには markdown-it-py、Excel には openpyxl が必要�
 Git と Python 3.9 以上を用意します。会社の PC では利用を許可されたアカウントと環境で実行してください。まず非公開リポジトリから main を読めることを確認します。
 
 ```sh
-git ls-remote --exit-code https://github.com/iroha924/shiryo.git refs/heads/main
+git ls-remote --exit-code git@github.com:iroha924/shiryo.git refs/heads/main
 ```
 
-コミット ID が表示されたら、使うアプリのコマンドを実行します。すでに shiryo が登録されている場合は先に「登録元を変更する」を確認してください。
+上の例は SSH 用です。HTTPS を使う場合は URL を `https://github.com/iroha924/shiryo.git` に置き換えます。コミット ID が表示されたら、使うアプリのコマンドを実行します。すでに shiryo が登録されている場合は先に「登録元を変更する」を確認してください。
 
 ### Claude Code
 
