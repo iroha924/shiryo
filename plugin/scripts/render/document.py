@@ -12,9 +12,10 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.9.3"
+GENERATOR = "1.9.4"
+TABLES = (GENERATOR,)
 DEFAULT_FONT_JS = f"old.font ??= '{DEFAULT_FONT}'; "
-MULTIPLE = ("1.9.1", "1.9.2", GENERATOR)
+MULTIPLE = ("1.9.1", "1.9.2", "1.9.3") + TABLES
 PLOTS = ("1.9.0",) + MULTIPLE
 PRECISE = ("1.8.0", "1.8.1") + PLOTS
 VIEWERS = ("1.7.0",) + PRECISE
@@ -220,7 +221,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous=""):
         extra = asset("styles/sections.css")
         for index, (key, page) in enumerate(doc.get("pages", {}).items()):
             body = page_html(page, modern, destinations - {key} if interactive else None, generator in FONT_VERSIONS,
-                             generator in PLOTS, inline_diagram if generator in MULTIPLE else None)
+                             generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES)
             icon = page_icon(page) if modern else (3, 4, 11, 0)[index % 4]
             pages.append((key, page["label"], icon, body))
         if "revision" in doc:
@@ -308,6 +309,12 @@ def render(doc, generator=GENERATOR, bundle=None, previous=""):
                 js += asset("legacy/viewer-1.8.js")
         else:
             js += asset("legacy/viewer-1.7.js")
+    if generator in TABLES:
+        tables = [b["table"] for p in doc.get("pages", {}).values() for b in p["blocks"] if "table" in b]
+        if tables:
+            extra += asset("styles/tables.css")
+            js += "\n" + asset("scripts/tables.js")
+            previous += "".join(cell for data in tables for row in data["rows"][25:] for cell in row)
     if generator in FONT_VERSIONS:
         theme_attr += f' data-font="{name}"'
         js = js.replace("⌘C", "Cmd+C")

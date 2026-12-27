@@ -31,8 +31,17 @@ async function runChecks(reviewId, heights) {
         show()
         return
       }
+      const source = JSON.parse(doc.querySelector('#shiryo-data').textContent).document
+      function tablesPrinted(panel) {
+        const key = doc.getElementById(panel.getAttribute('aria-labelledby')).dataset.section
+        return [...panel.querySelectorAll('.sheet')].every(sheet => {
+          const data = source.pages[key].blocks[sheet.dataset.block].table
+          const grid = sheet.querySelector('.st-paper table')
+          return grid?.offsetHeight && grid.tBodies[0].rows.length === data.rows.length * (data.columns.length > 7 ? data.columns.length : 1)
+        })
+      }
       report.print = [...doc.querySelectorAll('[role=tabpanel]')].filter(panel =>
-        panel.offsetHeight && [...panel.querySelectorAll('.viewer figure')].every(f=>f.offsetHeight) && [...panel.querySelectorAll('details table')].every(t => t.offsetHeight)
+        panel.offsetHeight && tablesPrinted(panel) && [...panel.querySelectorAll('.viewer figure')].every(f=>f.offsetHeight) && [...panel.querySelectorAll('details table')].every(t => t.offsetHeight)
       ).map(panel => doc.getElementById(panel.getAttribute('aria-labelledby')).dataset.section)
       show()
     })

@@ -5,6 +5,7 @@ from html import escape
 from urllib.parse import urlsplit
 
 from render.plots import plot
+from render.tables import data_table
 from render.charts import COLORS, ICONS, table, tip
 from core.model import ID, array, fields, names, require, text
 
@@ -145,7 +146,7 @@ def panels(kind, values, destinations=None):
     return f'<{tag} class="{kind}">' + "".join(parts) + f'</{tag}>'
 
 
-def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None):
+def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None):
     allowed = "heading text note code list table chart source"
     if modern:
         allowed += " cards columns comparison timeline"
@@ -168,6 +169,8 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
         return diagram(value)
     if key == "chart":
         return chart(value, expanded)
+    if key == "table" and tables is not None:
+        return data_table(value, tables)
     if key in ("table", "comparison"):
         fields(value, "title columns rows")
         text(value["title"])
@@ -203,8 +206,8 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
     return f'<{tag} class="{key}">{escape(value)}</{tag}>'
 
 
-def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None):
-    return '<article class="box content">' + "".join(block(b, modern, destinations, icon, expanded, diagram) for b in page["blocks"]) + '</article>'
+def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False):
+    return '<article class="box content">' + "".join(block(b, modern, destinations, icon, expanded, diagram, i if tables else None) for i, b in enumerate(page["blocks"])) + '</article>'
 
 
 def revision_html(entries, themed=False, has_font=False):

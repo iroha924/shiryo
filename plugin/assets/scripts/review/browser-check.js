@@ -2,13 +2,13 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3'].includes(version)
+  const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4'].includes(version)
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
   const sections = tabs.map(tab => tab.dataset.section)
   if (!initial) failures.push('No selected tab')
   await document.fonts.ready
-  const responsive = version === '1.8.1' || ['1.9.0','1.9.1','1.9.2','1.9.3'].includes(version)
+  const responsive = version === '1.8.1' || ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4'].includes(version)
   const precise = responsive || version === '1.8.0'
   const modern = precise || version === '1.7.0'
   const current = modern || version === '1.6.0'
@@ -58,6 +58,37 @@ async function measure(window) {
       continue
     }
     await document.fonts.ready
+    for (const sheet of panel.querySelectorAll('.sheet')) {
+      const data = source.pages[section].blocks[sheet.dataset.block].table
+      const count = () => sheet.querySelectorAll('tr[data-row]').length
+      const search = sheet.querySelector('.st-search input')
+      if (!search || count() !== Math.min(25, data.rows.length)) {
+        failures.push(section + ' table initialization')
+        continue
+      }
+      const original = () => [...sheet.querySelectorAll('tr[data-row]')].every((row,i) => Number(row.dataset.row) === i)
+      for (const state of ['ascending','descending',null]) {
+        sheet.querySelector('.st-sort').click()
+        if ((sheet.querySelector('th[aria-sort]')?.getAttribute('aria-sort') ?? null) !== state)
+          failures.push(section + ' table sort')
+      }
+      if (!original()) failures.push(section + ' table order')
+      const first = sheet.querySelector('tr[data-row] input')
+      if (first) first.click()
+      search.value = 'shiryo-check'
+      search.dispatchEvent(new window.Event('input'))
+      const expected = data.rows.filter(row => row.some(value => value.toLowerCase().includes(search.value)))
+      if (count() !== Math.min(25, expected.length)) failures.push(section + ' table search')
+      if (first) {
+        const included = expected.includes(data.rows[0])
+        if (sheet.querySelector('.st-tools select').value !== 'selected' ||
+            sheet.querySelector('.st-download').disabled === included) failures.push(section + ' table selection scope')
+        sheet.querySelector('.st-remove').click()
+        if (!sheet.querySelector('tr[data-row] input')?.checked) failures.push(section + ' table selection lost')
+      }
+      sheet.querySelector('.st-reset').click()
+      if (count() !== Math.min(25, data.rows.length) || !original()) failures.push(section + ' table reset')
+    }
     if (document.documentElement.scrollWidth > document.documentElement.clientWidth) failures.push(section + ' overflow')
     for (const link of panel.querySelectorAll('.jump')) {
       link.click()
@@ -202,7 +233,7 @@ async function measure(window) {
       if (svg.matches('.flow') && caption.getBoundingClientRect().top - frame.getBoundingClientRect().bottom > 40)
         failures.push(section + ' flow caption gap')
     }
-    if (['1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3'].includes(version)) {
+    if (['1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4'].includes(version)) {
       for (const li of panel.querySelectorAll('.timeline li')) {
         const marker = window.getComputedStyle(li,'::before')
         const title = li.querySelector('b')
@@ -277,7 +308,7 @@ async function measure(window) {
         const marks = chart.querySelectorAll('[data-tip]')
         if (!marks.length) continue
         const targets = new Set([marks[0], marks[marks.length-1]])
-        const plot = ['1.9.0','1.9.1','1.9.2','1.9.3'].includes(version) && chart.matches('.plot')
+        const plot = ['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4'].includes(version) && chart.matches('.plot')
         let points
         if (plot) {
           const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
