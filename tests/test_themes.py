@@ -69,7 +69,7 @@ class ThemeTests(unittest.TestCase):
         settings(decode, "kohaku")
         original = self.root / "old.html"
         old = render(self.doc, "1.4.2")
-        original.write_text(old)
+        original.write_bytes(old.encode("utf8"))
         self.assertNotIn('id="mode"', old)
         a = self.args
         a.action, a.input, a.patch, a.show_changes = "update", original, self.root / "patch.json", True

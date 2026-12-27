@@ -90,7 +90,7 @@ class PlotTests(unittest.TestCase):
         blocks[0]["chart"]["series"]["受付"][0] = 99
         with TemporaryDirectory() as folder:
             src, patch, dest = (Path(folder)/f for f in ["old.html", "patch.json", "new.html"])
-            src.write_text(raw, encoding="utf8")
+            src.write_bytes(raw.encode("utf8"))
             changes = dict(pages=dict(results=dict(blocks=blocks)))
             patch.write_text(json.dumps(dict(id="sample", changes=changes)), encoding="utf8")
             run(SimpleNamespace(action="update", input=src, patch=patch, output=dest, finish=None,

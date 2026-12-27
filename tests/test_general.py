@@ -106,7 +106,7 @@ class GeneralTests(unittest.TestCase):
 
     def test_update(self):
         original = self.root/"original.html"
-        original.write_text(render(self.doc))
+        original.write_bytes(render(self.doc).encode("utf8"))
         patch = self.root/"patch.json"
         patch.write_text(json.dumps(dict(id="delivery", changes={"source":None,"title":"changed"})))
         a = SimpleNamespace(action="update", input=original, patch=patch, output=self.root/"next.html",
@@ -121,7 +121,7 @@ class GeneralTests(unittest.TestCase):
         self.assertEqual(run(check)["revision_check"], "verified")
         self.assertIn("previous_sha256", load_report(raw))
         wrong = self.root/"wrong.html"
-        wrong.write_text(render({**self.doc,"source":"another source"}))
+        wrong.write_bytes(render({**self.doc,"source":"another source"}).encode("utf8"))
         check.original = wrong
         with self.assertRaisesRegex(ValueError, "different original"):
             run(check)
