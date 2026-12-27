@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shiryo 検査"
+  short_description: "旧資料の互換性と表示、配布するファイルの内容を検査する"
+  default_prompt: "$shiryo-check で Shiryo の検査を進めてください。"

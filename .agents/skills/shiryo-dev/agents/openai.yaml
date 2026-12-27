@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shiryo 開発"
+  short_description: "タスクを進めて実装と回帰テストの結果を記録する"
+  default_prompt: "$shiryo-dev で Shiryo の開発を進めてください。"

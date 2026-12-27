@@ -2,3 +2,11 @@
 __pycache__/
 *.pyc
 .env*
+/marketplace/
+/.playwright-mcp/
+/examples/*.html
+/examples/sphica-1.8.1.json
+/examples/preview-g04.json
+/.venv/
+/node_modules/
+/.codex/

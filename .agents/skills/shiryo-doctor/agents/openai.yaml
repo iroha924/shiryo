@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shiryo 環境診断"
+  short_description: "開発環境とプラグインのバージョンや登録元を調べる"
+  default_prompt: "$shiryo-doctor で Shiryo の環境診断を進めてください。"

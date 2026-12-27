@@ -1,0 +1,6 @@
+interface:
+  display_name: "Shiryo リリース"
+  short_description: "更新内容と配布先を確認し、承認を得てからリリースする"
+  default_prompt: "$shiryo-release で Shiryo のリリースを進めてください。"
+policy:
+  allow_implicit_invocation: false
