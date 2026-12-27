@@ -1,0 +1,14 @@
+{
+  "name": "shiryo",
+  "description": "ShiryoのHTML作成・更新とレビュー",
+  "owner": {
+    "name": "iroha924"
+  },
+  "plugins": [
+    {
+      "name": "shiryo",
+      "description": "CSV・Excel・Markdownや評価結果から、自由なタブと図表を備えた単体HTMLを作成・更新・レビューする",
+      "source": "./plugin"
+    }
+  ]
+}

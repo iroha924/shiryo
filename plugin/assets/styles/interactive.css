@@ -1,0 +1,33 @@
+.cards li:has(.jump){padding:0;transition:border-color .18s,box-shadow .18s}
+.cards .jump{display:block;height:100%;padding:22px 24px;color:inherit;text-decoration:none;border-radius:inherit}
+.cards .jump b{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cards .jump b::after{content:"→";color:var(--rust);font-size:1.2em;line-height:1}
+.cards li:has(.jump:is(:hover,:focus-visible)){border-color:#c46542;box-shadow:0 4px 16px #72341512}
+@media (prefers-reduced-motion:no-preference){
+ .jump b::after{transition:transform .18s}
+ .jump:hover b::after{transform:translateX(4px)}
+ [role=tab]:is(:hover,:focus-visible) .icon{transition:transform .2s;transform:translateY(-1px)}
+}
+[role=tab][data-icon=update]:hover svg{transform:rotate(18deg)}
+[data-tip][role=button]{cursor:pointer}
+.pin-hint{display:block;padding:8px 0;color:var(--muted)}
+.readout:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:14px;background:#fff0e4;color:#833418;padding:10px 16px;border-radius:10px;margin:4px 0 12px;font-weight:700}
+.readout button{flex:none;text-decoration:underline;text-underline-offset:4px}
+@media screen{
+ [data-tip][aria-pressed=true]{outline:3px solid #934224;outline-offset:2px}
+ svg [data-tip][aria-pressed=true]{outline:0;stroke:#392820;stroke-width:3px}
+ .selected-row>:is(th,td){box-shadow:inset 0 2px #b44c27,inset 0 -2px #b44c27}
+ .selected-row>:first-child{color:var(--rust)}
+ .selected-row{scroll-margin:100px 0 24px}
+}
+.compare{margin-bottom:20px}
+.compare label{display:block;margin:16px 0;font-weight:700}
+.compare input{font:inherit;margin-left:8px;max-width:100%}
+.compare input::file-selector-button,.switch button{font:inherit;font-weight:700;color:var(--rust);background:#fff5ed;border:1px solid #d9b49e;padding:7px 16px;border-radius:9px;cursor:pointer}
+.compare [role=status]{color:var(--muted)}
+.switch{display:flex;gap:8px;margin:14px 0}
+.switch button[aria-pressed=true]{background:var(--rust);border-color:var(--rust);color:white}
+.switch .forget{margin-left:auto;background:white}
+.compare dt{font-size:.9em;font-weight:700;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.compare dd{margin:4px 0 16px;white-space:pre-wrap}
+@media print{.compare,.readout,.pin-hint,.cards .jump b::after{display:none!important}}

@@ -1,0 +1,336 @@
+async function measure(window) {
+  const {document, PointerEvent, MouseEvent, innerWidth} = window
+  const failures = []
+  const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
+  const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3'].includes(version)
+  const tabs = Array.from(document.querySelectorAll('[role=tab]'))
+  const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
+  const sections = tabs.map(tab => tab.dataset.section)
+  if (!initial) failures.push('No selected tab')
+  await document.fonts.ready
+  const responsive = version === '1.8.1' || ['1.9.0','1.9.1','1.9.2','1.9.3'].includes(version)
+  const precise = responsive || version === '1.8.0'
+  const modern = precise || version === '1.7.0'
+  const current = modern || version === '1.6.0'
+  const themed = current || version === '1.5.0'
+  const kohaku = document.documentElement.dataset.theme === 'kohaku'
+  const family = current ? document.documentElement.dataset.font : 'M PLUS 1p'
+  const normalize = name => name.replace(/['"]/g,'')
+  const fonts = [...document.fonts].filter(font => normalize(font.family) === family)
+  if (!fonts.length || fonts.length !== document.fonts.size) failures.push('Fonts')
+  if (themed) {
+    const toggle = document.getElementById('mode')
+    const label = document.querySelector('.meta span:last-child')
+    if (current && label && window.scrollY === 0 && label.parentElement.offsetHeight <= 41) {
+      const middle = el => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2
+      if (Math.abs(middle(toggle.querySelector('svg')) - middle(label)) > 1) failures.push('mode alignment')
+    }
+    const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+    const section = () => tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
+    for (const step of [0,1,2]) {
+      if (step) toggle.click()
+      const dark = step === 1 ? !systemDark : systemDark
+      const style = window.getComputedStyle(document.body)
+      const rect = toggle.getBoundingClientRect()
+      const background = kohaku ? (dark ? 'rgb(36, 35, 32)' : 'rgb(245, 231, 193)') :
+          (dark ? 'rgb(32, 31, 29)' : 'rgb(246, 241, 233)')
+      const ink = kohaku ? (dark ? 'rgb(246, 231, 187)' : 'rgb(56, 46, 37)') :
+          (dark ? 'rgb(245, 239, 229)' : 'rgb(50, 47, 43)')
+      if (style.backgroundColor !== background || style.color !== ink ||
+          toggle.getAttribute('aria-pressed') !== String(dark) || section() !== initial ||
+          rect.width < 36 || rect.right > innerWidth || rect.top < 0) failures.push('color mode')
+    }
+  }
+  if (current) {
+    const elements = [...document.querySelectorAll('body,body *:not(script,style)')].filter(el =>
+      el.matches('body,select,input,button') || [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim()))
+    const mismatch = [...elements].find(el => normalize(window.getComputedStyle(el).fontFamily) !== family)
+    if (mismatch) failures.push('font mismatch ' + mismatch.tagName + ': ' + window.getComputedStyle(mismatch).fontFamily)
+  }
+  const ids = [...document.querySelectorAll('[id]')].map(el => el.id)
+  if (ids.length !== new Set(ids).size) failures.push('Duplicate ID')
+  for (const tab of tabs) {
+    tab.click()
+    const section = tab.dataset.section
+    const panel = document.getElementById(tab.getAttribute('aria-controls'))
+    if (!panel || panel.hidden || document.querySelectorAll('[role=tabpanel]:not([hidden])').length !== 1) {
+      failures.push(section + ' tab')
+      continue
+    }
+    await document.fonts.ready
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth) failures.push(section + ' overflow')
+    for (const link of panel.querySelectorAll('.jump')) {
+      link.click()
+      if (tabs.find(t=>t.getAttribute('aria-selected')==='true')?.dataset.section !== link.hash.slice(1)) {
+        failures.push(section + ' card navigation')
+      }
+      tab.click()
+    }
+    const visible = el => {
+      const r = el.getBoundingClientRect()
+      return r.height > 0 && r.top >= -1 && r.bottom <= window.innerHeight+1 &&
+        r.left >= -1 && r.right <= innerWidth+1
+    }
+    if (modern) {
+      const rail = document.getElementById('tabs')
+      if (panel.getBoundingClientRect().top < rail.getBoundingClientRect().bottom-1 ||
+          rail.scrollHeight > rail.clientHeight+1) failures.push(section+' heading obscured')
+    }
+    function checkDrawing(svg, anchor, limit) {
+      const gap = svg.getBoundingClientRect().top - anchor
+      if (gap < -1 || gap > limit) failures.push('drawing gap ' + Math.round(gap))
+      const label = svg.querySelector('.flow-node text, .message text')
+      if (label && parseFloat(window.getComputedStyle(label).fontSize)*svg.getScreenCTM().a > 14.1)
+        failures.push('oversized diagram text')
+    }
+    function checkNumbers(figure, mode) {
+      for (const badge of figure.querySelectorAll('.changes li > b')) {
+        const range = document.createRange()
+        range.selectNodeContents(badge)
+        const box = badge.getBoundingClientRect()
+        const digits = range.getBoundingClientRect()
+        const dx = (digits.left + digits.right - box.left - box.right) / 2
+        const dy = (digits.top + digits.bottom - box.top - box.bottom) / 2
+        if (!digits.width || Math.abs(dx) > 1 || Math.abs(dy) > 1)
+          failures.push(section + ' ' + mode + ' legend alignment ' + badge.textContent)
+      }
+    }
+    const viewers = [...panel.querySelectorAll('.viewer')]
+    const inputs = source.pages?.[section]?.blocks?.map(b=>b.diagram).filter(Boolean) || []
+    if (inputs.map(d=>d.id).join() !== viewers.map(v=>v.dataset.diagram).filter(Boolean).join())
+      failures.push(section+' diagram order')
+    for (const viewer of viewers.length ? viewers : [null]) {
+      const choices = viewer?.querySelectorAll('.viewer-tools [role=group] button')
+      const id = viewer?.dataset.diagram
+      if (id) {
+        viewer.scrollIntoView({block:'center',behavior:'instant'})
+        const link = viewer.querySelector('.tools a')
+        if (!link?.hash.startsWith('#diagrams/item/'+id+'/')) failures.push(id+' diagram link')
+        for (const edge of viewer.querySelectorAll('.flow-edge')) {
+          const path = edge.querySelector('.route')
+          if (edge.querySelector('use')?.getAttribute('href') !== '#'+path.id ||
+              !window.getComputedStyle(path).markerEnd.includes('#fig-'+id+'-arrow'))
+            failures.push(id+' arrow reference')
+        }
+      }
+      if (responsive && viewer) {
+        viewer.classList.add('expanded')
+        for (const button of choices) {
+          button.click()
+          const figure = viewer.querySelector('figure:not([hidden])')
+          checkNumbers(figure, 'fullscreen')
+          const rect = figure.getBoundingClientRect()
+          if (rect.width < innerWidth*.92 || rect.height < window.innerHeight*.78 ||
+              !visible(figure)) failures.push('fullscreen bounds')
+          const frame = figure.querySelector('.diagram')
+          const marks = [...frame.querySelectorAll('.flow-node, .message .wire')].map(n=>n.getBoundingClientRect())
+          const height = Math.max(...marks.map(r=>r.bottom))-Math.min(...marks.map(r=>r.top))
+          const columns = [...figure.querySelectorAll('.actor')].map(n=>n.getBoundingClientRect())
+          if (columns.length && columns.at(-1).right-columns[0].left < frame.clientWidth*.7)
+            failures.push('fullscreen actors too close')
+          if (marks.length>=5 && height < frame.clientHeight*.72) failures.push('fullscreen drawing height')
+          if (frame.scrollWidth>frame.clientWidth+1 || frame.scrollHeight>frame.clientHeight+1)
+            failures.push('fullscreen clipping')
+          const label = frame.querySelector('.flow-node text, .message text')
+          if (parseFloat(window.getComputedStyle(label).fontSize)*label.getScreenCTM().a > 18.1)
+            failures.push('fullscreen type')
+        }
+        viewer.classList.remove('expanded')
+      }
+      if (viewer) {
+        choices[0].click()
+        if (id) viewer.scrollIntoView({block:'center',behavior:'instant'})
+        if (!visible(viewer) || viewer.querySelectorAll('figure:not([hidden])').length!==1) failures.push('viewer bounds')
+        const link = viewer.querySelector('.tools a')
+        if (!link || link.target!=='_blank' || !link.relList.contains('noopener') || !visible(link)) failures.push('new tab')
+        const tree = viewer.querySelector('.flow')
+        if (tree && (!visible(tree) || tree.parentElement.scrollHeight>tree.parentElement.clientHeight+1 || tree.parentElement.scrollWidth>tree.parentElement.clientWidth+1)) failures.push('tree overview')
+        if (precise && tree) {
+          const list = viewer.querySelector('.changes')
+          checkDrawing(tree, (list || tree.parentElement).getBoundingClientRect().top, 8)
+          if (tree.hasAttribute('data-tree') && [...tree.querySelectorAll('.route')].some(route => {
+            const end = route.getTotalLength()
+            return Math.abs(route.getPointAtLength(end).x - route.getPointAtLength(end-8).x) > .1
+          })) failures.push('angled arrow landing')
+        }
+        const item = viewer.querySelector('.changes li')
+        if (item) {
+          if (precise) checkNumbers(viewer, 'overview')
+          item.click()
+          if (!viewer.querySelector('.flow-edge.linked') || !item.matches('.linked')) failures.push('legend')
+          viewer.click()
+          if (viewer.querySelector('.linked')) failures.push('legend clear')
+        }
+      }
+      const sequence = (viewer || panel).querySelector('[data-messages]')
+      if (sequence) {
+        if (viewer) {
+          choices[choices.length-1].click()
+          if (!viewer.querySelector('.tools a').hash.startsWith(id ? '#diagrams/item/'+id+'/' : '#diagrams/sequence/')) failures.push('sequence link')
+        }
+        if (precise) {
+          const body = sequence.querySelector('.diagram svg')
+          checkDrawing(body, sequence.querySelector('.actor-strip').getBoundingClientRect().bottom, 5)
+          const phases = (id ? inputs.find(d=>d.id===id) : source).sequence.phases
+          if (body.querySelectorAll('.phase-rule').length !== (phases?.length || 1)-1) failures.push('phase rules')
+          for (const [index, row] of [...body.querySelectorAll('.message')].entries()) {
+            if (Number(row.querySelector('.step-index')?.textContent) !== index+1) failures.push('sequence numbering')
+          }
+        }
+        const actors = sequence.querySelectorAll('.actor')
+        const rows = sequence.querySelectorAll('.message')
+        JSON.parse(sequence.dataset.messages).forEach(({from,to}, i) => {
+          sequence.querySelector('.next').click()
+          if (viewer) {
+            const frame = sequence.querySelector('.diagram')
+            const box = frame.getBoundingClientRect(), row = rows[i].getBoundingClientRect()
+            if (!visible(sequence.querySelector('.player')) || !visible(actors[from]) || !visible(actors[to]) ||
+                row.top < box.top-1 || row.bottom > box.bottom+1) failures.push('playback visibility ' + i)
+            if (i===0 && (frame.scrollHeight > frame.clientHeight+1 || frame.scrollWidth > frame.clientWidth+1)) failures.push('sequence overview')
+          }
+          if (!rows[i]?.matches('.current') || !actors[from]?.matches('.sending') ||
+              !actors[to]?.matches('.involved')) failures.push('sequence ' + i)
+        })
+        sequence.querySelector('.reset').click()
+        if (viewer) choices[0].click()
+      }
+    }
+    for (const svg of panel.querySelectorAll('.sequence, .flow:not(.network)')) {
+      const frame = svg.parentElement
+      if (frame.scrollWidth > frame.clientWidth + 1) failures.push(section + ' diagram overflow')
+      const caption = frame.closest('figure').querySelector('figcaption')
+      if (svg.matches('.flow') && caption.getBoundingClientRect().top - frame.getBoundingClientRect().bottom > 40)
+        failures.push(section + ' flow caption gap')
+    }
+    if (['1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3'].includes(version)) {
+      for (const li of panel.querySelectorAll('.timeline li')) {
+        const marker = window.getComputedStyle(li,'::before')
+        const title = li.querySelector('b')
+        const center = title.getBoundingClientRect().top + parseFloat(window.getComputedStyle(title).lineHeight)/2
+        const number = li.getBoundingClientRect().top + parseFloat(marker.top) + parseFloat(marker.height)/2
+        if (Math.abs(center-number) > 1) failures.push(section + ' timeline alignment')
+      }
+      for (const note of panel.querySelectorAll('.note')) {
+        if (window.getComputedStyle(note).textWrapStyle === 'balance') failures.push(section + ' note wrap')
+      }
+    }
+    for (const label of tabs) {
+      const icon = label.querySelector('svg').getBoundingClientRect()
+      const name = label.querySelector('span').getBoundingClientRect()
+      if (Math.abs(icon.y + icon.height/2 - name.y - name.height/2) > 2) failures.push('tab alignment ' + label.dataset.section)
+    }
+    for (const el of panel.querySelectorAll('.snippet, .cards li, .columns li, .timeline li, .copy')) {
+      if (el.scrollWidth > el.clientWidth + 1) failures.push(section + ' clipped ' + el.className)
+    }
+    for (const code of panel.querySelectorAll('pre.code')) {
+      if (!code.closest('.snippet')?.querySelector('.copy')) failures.push(section + ' copy')
+    }
+    for (const p of panel.querySelectorAll('.content p, .cards p, .hero p, .article p, .note')) {
+      const node = p.firstChild
+      if (p.childNodes.length !== 1 || node?.nodeType !== 3 || node.length < 12 || node.data.includes('\n')) continue
+      const range = document.createRange()
+      range.setStart(node, node.length - 4)
+      range.setEnd(node, node.length)
+      const lines = [...range.getClientRects()]
+      if (lines.length && lines.at(-1).top - lines[0].top > 8) failures.push(section + ' short last line: ' + node.data.slice(-10))
+    }
+    for (const graph of panel.querySelectorAll('.network')) {
+      const nodes = [...graph.querySelectorAll('.flow-node rect')].map(rect => rect.getBBox())
+      for (const edge of graph.querySelectorAll('.flow-edge')) {
+        const route = edge.querySelector('.route')
+        const length = route.getTotalLength()
+        const end = route.getPointAtLength(length)
+        const target = nodes[Number(edge.dataset.to.slice(1))]
+        if (!target || end.x < target.x-1 || end.x > target.x+target.width+1 ||
+            end.y < target.y-1 || end.y > target.y+target.height+1 ||
+            Math.min(Math.abs(end.x-target.x),Math.abs(end.x-target.x-target.width),
+                     Math.abs(end.y-target.y),Math.abs(end.y-target.y-target.height))>1) failures.push('endpoint ' + route.id)
+        for (let i = 2; i < length; i += 5) {
+          const p = route.getPointAtLength(i)
+          if (nodes.some(r => p.x > r.x+1 && p.x < r.x+r.width-1 && p.y > r.y && p.y < r.y+r.height)) {
+            failures.push('edge intersects node ' + route.id)
+            break
+          }
+        }
+      }
+    }
+    for (const node of panel.querySelectorAll('.flow-node')) {
+      node.dispatchEvent(new MouseEvent('click', {bubbles:true}))
+      const edges = [...node.closest('.flow').querySelectorAll('.flow-edge')]
+      if (!node.matches('.active[aria-pressed=true]') || edges.some(edge =>
+          edge.matches('.linked') !== [edge.dataset.from, edge.dataset.to].includes(node.dataset.node))) {
+        failures.push('flow ' + node.dataset.node)
+      }
+      const scope = node.closest('.viewer') || panel
+      scope.click()
+      if (scope.querySelector('.flow-node.active')) failures.push('flow reset')
+    }
+    for (const text of panel.querySelectorAll('svg text')) {
+      const box = text.getBoundingClientRect()
+      const svg = text.ownerSVGElement.getBoundingClientRect()
+      if (box.left < svg.left-1 || box.right > svg.right+1 || box.bottom > svg.bottom+1 || box.top < svg.top-1) {
+        failures.push(section + ' label: ' + text.textContent)
+      }
+    }
+    if (interactive) {
+      for (const chart of panel.querySelectorAll('figure,.box:has(> .bars)')) {
+        const marks = chart.querySelectorAll('[data-tip]')
+        if (!marks.length) continue
+        const targets = new Set([marks[0], marks[marks.length-1]])
+        const plot = ['1.9.0','1.9.1','1.9.2','1.9.3'].includes(version) && chart.matches('.plot')
+        let points
+        if (plot) {
+          const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
+          const input = source.pages[section].blocks.filter(block=>block.chart)[index].chart
+          if (input.kind === 'scatter') {
+            points = input.points
+            const grouped = chart.querySelector('[data-rows*=","]')
+            if (grouped) targets.add(grouped)
+          }
+          if (input.kind === 'pie') {
+            const series = Object.values(input.series)[0]
+            const indices = series.flatMap((v,i)=>v ? [i] : [])
+            if (indices.join(',') !== [...marks].map(m=>m.dataset.rows).join(','))
+              failures.push(section + ' pie rows')
+          }
+        }
+        for (const target of targets) {
+          target.dispatchEvent(new MouseEvent('click',{bubbles:true}))
+          const output = chart.querySelector('.readout:not([hidden]) output')
+          if (!output?.textContent.includes(target.dataset.value) || !target.matches('[aria-pressed=true]'))
+            failures.push(section + ' chart selection')
+          if (!chart.matches('.box') && !panel.querySelector('tr.selected-row'))
+            failures.push(section + ' selected row')
+          if (plot) {
+            const selected = [...chart.querySelectorAll('details tbody tr.selected-row')]
+            let expected = target.dataset.rows
+            if (points) {
+              const first = points[Number(expected.split(',')[0])]
+              expected = points.flatMap((p,i)=>p.x===first.x && p.y===first.y ? [i] : []).join(',')
+            }
+            if (!selected.length || selected.map(row=>row.sectionRowIndex).join(',') !== expected)
+              failures.push(section + ' wrong chart rows')
+          }
+          target.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+          if (plot) {
+            target.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
+            if (!target.matches('[aria-pressed=true]') || !chart.querySelector('tr.selected-row'))
+              failures.push(section + ' chart keyboard')
+            target.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+          }
+          if (target.matches('[aria-pressed=true]') || panel.querySelector('tr.selected-row'))
+            failures.push(section + ' chart deselection')
+        }
+      }
+    }
+    for (const mark of panel.querySelectorAll('[data-tip]')) {
+      mark.dispatchEvent(new PointerEvent('pointermove', {bubbles:true, clientX:100, clientY:120}))
+      const tip = document.getElementById('tooltip')
+      if (tip.hidden || tip.querySelector('b').textContent !== mark.dataset.value) failures.push(section + ' tooltip')
+    }
+  }
+  if ([...document.fonts].some(font => font.status === 'error') ||
+      fonts.some(font => font.status !== 'loaded')) failures.push('Font loading')
+  initial?.click()
+  return {width:innerWidth, height:window.innerHeight, sections, failures}
+}

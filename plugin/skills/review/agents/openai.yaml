@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shiryo · 資料レビュー"
+  short_description: "作成済みの HTML を元資料と照合し、数値、説明、表示を点検します。"
+  default_prompt: "Shiryo の $review を使って、この HTML を元資料と照合してレビューしてください。"

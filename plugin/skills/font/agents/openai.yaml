@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shiryo · フォント選択"
+  short_description: "日本語と英語の表示を試し、新規資料全体に使う書体を選びます。"
+  default_prompt: "Shiryo の $font を使って、今の書体を確認してフォントの見本を表示してください。"

@@ -1,0 +1,13 @@
+@media screen{
+ .content .viewer figure>h2{display:none}
+ .content .viewer{line-height:1.5;min-width:0}
+
+ .content .viewer.expanded{margin:0;line-height:1.5}
+ #report .viewer.expanded .tools #mode{position:static;margin:0 0 0 4px}
+ .content .viewer .diagram{overscroll-behavior:auto}
+ .content .viewer figure>p{max-width:none}
+ .content .viewer .viewer-tools .tools{margin:0}
+}
+@media print{
+ .content .viewer{break-inside:avoid}
+}

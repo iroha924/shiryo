@@ -1,0 +1,246 @@
+"""General charts. Row numbers refer to the local details table, including zero values."""
+import math
+from decimal import Decimal
+from html import escape
+
+from render.charts import ICONS, table, tip
+from core.model import array, fields, names, require, text
+
+
+def number(value):
+    require(type(value) in (int, float) and abs(value) <= 10**12 and math.isfinite(value),
+            "expected finite chart number within ±10^12")
+
+
+def total(values):
+    return sum((Decimal(str(v)) for v in values), Decimal(0))
+
+
+def mark(rows, label, value):
+    indices = ",".join(map(str, rows))
+    return f'data-rows="{indices}" {tip(label, value)}'
+
+
+def canvas(title, width, height, items):
+    return (f'<div class="scroll" tabindex="0"><svg class="plot-canvas" style="min-width:{width}px" '
+            f'viewBox="0 0 {width} {height}" role="group" aria-label="{escape(title)}">'
+            f'{"".join(items)}</svg></div>')
+
+
+def pie(data, values):
+    unit = data["unit"]
+    size = total(values)
+    slices, legend, rows = [], [], []
+    offset = Decimal(0)
+    def point(angle):
+        return f"{140+132*math.sin(angle)} {140-132*math.cos(angle)}"
+
+    for i, (label, value) in enumerate(zip(data["labels"], values)):
+        part = Decimal(str(value))
+        ratio = f"{part / size:.1%}" if size else "割合なし"
+        rows.append([label, value, ratio])
+        color = f"var(--c{i+1})"
+        if value:
+            attrs = mark([i], label, f"{value} {unit}　{ratio}")
+            start = float(offset / size) * math.tau
+            offset += part
+            end = float(offset / size) * math.tau
+            if part == size:
+                shape = 'circle cx="140" cy="140" r="132"'
+            else:
+                shape = (f'path d="M140 140 L{point(start)} A132 132 0 {int(part*2>size)} 1 '
+                         f'{point(end)} Z"')
+            slices.append(f'<{shape} fill="{color}" {attrs}/>')
+        legend.append(f'<div><i style="background:{color}"></i><span>{escape(label)}</span>'
+                      f'<b>{value} {escape(unit)}</b><span>{ratio}</span></div>')
+    rows.append(["合計", size, "100%" if size else "割合なし"])
+    chart = (f'<svg viewBox="0 0 280 280" role="group" aria-label="{escape(data["title"])}">'
+             f'{"".join(slices)}</svg>') if size else '<p>全項目が0のため割合なし</p>'
+    body = (f'<div class="distribution">{chart}<div class="breakdown">{"".join(legend)}'
+            f'<strong>合計　{size} {escape(unit)}</strong></div></div>')
+    return body, ["項目", f'{next(iter(data["series"]))}（{unit}）', "割合"], rows
+
+
+def heatmap(data):
+    labels, series, unit = data["labels"], data["series"], data["unit"]
+    scalars = [n for values in series.values() for n in values if n is not None]
+    low, high = min(scalars, default=0), max(scalars, default=0)
+    legend = f'{low} <i></i> {high}' if low != high else (str(low) if scalars else '全て欠損')
+    head = "".join(f'<th scope="col">{escape(label)}</th>' for label in labels)
+    body, rows = [], []
+    for i, (name, values) in enumerate(series.items()):
+        cells = []
+        rows.append([name, *("欠損" if n is None else n for n in values)])
+        for label, n in zip(labels, values):
+            if n is None:
+                cells.append('<td class="missing">欠損</td>')
+                continue
+            intensity = (n-low)/(high-low) if high != low else .5
+            attrs = mark([i], f"{name}　{label}", f"{n} {unit}")
+            cells.append(f'<td><button type="button" style="--level:{intensity:.2%}" {attrs}>{n}</button></td>')
+        body.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
+    content = (f'<div class="scale">{legend}　単位　{escape(unit)}</div>'
+               f'<div class="scroll" tabindex="0"><table class="matrix"><thead><tr><th scope="col">系列</th>'
+               f'{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
+    return content, ["系列", *labels], rows
+
+
+def bounds(values):
+    low, high = min(0, *values), max(0, *values)
+    return (0, 1) if low == high else (low, high)
+
+
+def ticks(low, high):
+    yield low
+    middle = (low+high)/2
+    if low < 0 < high:
+        if min(-low, high) > (high-low)*.12:
+            yield 0
+    elif low < middle < high:
+        yield middle
+    yield high
+
+
+def scatter(data):
+    headers = ["ID"]
+    for key in ("x", "y"):
+        axis = data[key]
+        fields(axis, "name unit")
+        text(axis["name"], 32)
+        text(axis["unit"], 16)
+        headers.append(f'{axis["name"]}（{axis["unit"]}）')
+    points = array(data["points"], 1, 2000)
+    groups, rows = {}, []
+    for i, point in enumerate(points):
+        fields(point, "id x y")
+        x, y = point["x"], point["y"]
+        number(x)
+        number(y)
+        rows.append([point["id"], x, y])
+        groups.setdefault((x, y), []).append(i)
+    names([row[0] for row in rows], 1, 2000, 64)
+    left, right = bounds([row[1] for row in rows])
+    bottom, top = bounds([row[2] for row in rows])
+    items = []
+    for value in ticks(left, right):
+        u = 140+560*((value-left)/(right-left))
+        items.append(f'<path class="guide" d="M{u} 24V304"/>'
+                     f'<text x="{u}" y="332" text-anchor="middle">{value:.6g}</text>')
+    for value in ticks(bottom, top):
+        v = 304-280*((value-bottom)/(top-bottom))
+        items.append(f'<path class="guide" d="M140 {v}H700"/>'
+                     f'<text x="120" y="{v+5}" text-anchor="end">{value:.6g}</text>')
+    for (x, y), indices in groups.items():
+        u, v = 140+560*((x-left)/(right-left)), 304-280*((y-bottom)/(top-bottom))
+        label = "、".join(rows[i][0] for i in indices[:3])
+        if len(indices) > 3:
+            label += f" ほか{len(indices)-3}点"
+        attrs = mark(indices, label, f'{x} {data["x"]["unit"]} / {y} {data["y"]["unit"]}')
+        radius = 10 if len(indices) > 1 else 6
+        items.append(f'<circle cx="{u}" cy="{v}" r="{radius}" fill="var(--c1)" {attrs}/>')
+        if len(indices) > 1:
+            items.append(f'<circle cx="{u}" cy="{v}" r="5" fill="var(--surface,#fff)" pointer-events="none"/>')
+    chart = (f'<div class="axes">縦軸　{escape(headers[2])}</div>'
+             + canvas(data["title"], 780, 350, items)
+             + f'<div class="axes">横軸　{escape(headers[1])}</div>')
+    if len(groups) < len(points):
+        chart += '<small>輪のある点には複数のIDがあります。選択すると該当する行をすべて表示します。</small>'
+    return chart, headers, rows
+
+
+def bars(data):
+    labels, series, unit = data["labels"], data["series"], data["unit"]
+    horizontal = data["kind"] == "horizontal"
+    rows = [[label, *values] for label, *values in zip(labels, *series.values())]
+    headers = ["項目", *series]
+    if not horizontal:
+        for row in rows:
+            row.append(total(row[1:]))
+        headers.append("合計")
+    if horizontal:
+        low, high = bounds([v for row in rows for v in row[1:]])
+    else:
+        low, high = bounds([row[-1] for row in rows])
+    step = 22*len(series)+18 if horizontal else max(128, 18*max(map(len, labels))+20, 600//len(labels))
+    left = max(120, 18*max(map(len, labels))+20) if horizontal else 140
+    width = left+630 if horizontal else left+step*len(labels)
+    height = step*len(labels)+60 if horizontal else 312
+    items, legend = [], []
+    for tick in ticks(low, high):
+        fraction = float((tick-low)/(high-low))
+        if horizontal:
+            x = left+550*fraction
+            items.append(f'<path class="guide" d="M{x} 36V{height-16}"/>'
+                         f'<text x="{x}" y="24" text-anchor="middle">{tick:.6g}</text>')
+        else:
+            y = 260-232*fraction
+            items.append(f'<path class="guide" d="M{left} {y}H{width}"/>'
+                         f'<text x="{left-16}" y="{y+5}" text-anchor="end">{tick:.6g}</text>')
+    for i, label in enumerate(labels):
+        center = (40 if horizontal else left)+step*(i+.5)
+        pos = f'x="{left-14}" y="{center+5}" text-anchor="end"' if horizontal else (
+            f'x="{center}" y="290" text-anchor="middle"')
+        items.append(f'<text {pos}>{escape(label)}</text>')
+    base = [Decimal(0)]*len(labels)
+    for j, (name, values) in enumerate(series.items()):
+        color = f"var(--c{j+1})"
+        legend.append(f'<span style="border-color:{color}">{escape(name)}</span>')
+        for i, n in enumerate(values):
+            value = f"{n} {unit}"
+            if horizontal:
+                x = left+550*((min(n, 0)-low)/(high-low))
+                y = 52+step*i+22*j
+                w, h = max(1, 550*(abs(n)/(high-low))), 16
+            else:
+                base[i] += Decimal(str(n))
+                x, y = left+step*(i+.5)-29, 260-232*float(base[i]/high)
+                w, h = 58, 232*float(Decimal(str(n))/high)
+                value += f"　合計 {rows[i][-1]} {unit}"
+                if not n:
+                    continue
+            attrs = mark([i], f"{labels[i]}　{name}", value)
+            items.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{color}" {attrs}/>')
+    if not horizontal:
+        for i, row in enumerate(rows):
+            x = left+step*(i+.5)
+            y = 250-232*float(row[-1]/high)
+            items.append(f'<text x="{x}" y="{y}" text-anchor="middle">{row[-1]:.6g}</text>')
+    body = f'<div class="keys">{"".join(legend)}<small>単位　{escape(unit)}</small></div>'
+    if not horizontal and not any(base):
+        body += '<p>すべての項目の合計は0です。</p>'
+    return body + canvas(data["title"], width, height, items), headers, rows
+
+
+def plot(data):
+    require(isinstance(data, dict), "expected chart object")
+    axes = data.get("kind") == "scatter"
+    fields(data, "title kind x y points" if axes else "title kind unit labels series")
+    text(data["title"], 100)
+    kind = data["kind"]
+    if kind == "scatter":
+        body, headers, rows = scatter(data)
+    else:
+        require(kind in ("horizontal", "stacked", "pie", "heatmap"), "unknown chart kind")
+        labels, series = data["labels"], data["series"]
+        text(data["unit"], 16)
+        names(labels, 1, 12 if kind == "pie" else 100, 24)
+        require(isinstance(series, dict), "series must map names to arrays")
+        names(list(series), 1, 1 if kind == "pie" else 6, 32)
+        for values in series.values():
+            for n in array(values, len(labels), len(labels)):
+                if n is None and kind == "heatmap":
+                    continue
+                number(n)
+                if kind in ("stacked", "pie"):
+                    require(n >= 0, "expected nonnegative value")
+        if kind == "pie":
+            body, headers, rows = pie(data, next(iter(series.values())))
+        elif kind == "heatmap":
+            body, headers, rows = heatmap(data)
+        else:
+            body, headers, rows = bars(data)
+    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9}[kind]
+    title = data["title"]
+    caption = title if kind in ("scatter", "pie") else f'{title}（{data["unit"]}）'
+    return (f'<figure class="plot" data-kind="{kind}"><h2>{ICONS[icon]}{escape(title)}</h2>{body}'
+            f'<details><summary>数値を確認</summary>{table(caption, headers, rows)}</details></figure>')

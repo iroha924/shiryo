@@ -1,0 +1,40 @@
+<svg class="flow" viewBox="0 0 480 404" role="group" aria-label="{description}">
+<defs><marker id="arrow" viewBox="0 0 10 10" orient="auto-start-reverse" refX="9" refY="5" markerWidth="6" markerHeight="6"><path d="M0 0L10 5L0 10Z" fill="#665e55"/></marker></defs>
+<g class="flow-edge" data-from="question" data-to="search">
+ <path class="route" id="to-search" pathLength="100" d="M240 64V114"/>
+
+</g>
+<g class="flow-edge" data-from="search" data-to="check">
+ <path class="route" id="to-check" pathLength="100" d="M240 166V216"/>
+
+</g>
+<g class="flow-edge" data-from="check" data-to="answer">
+ <path class="route" id="to-answer" pathLength="100" d="M150 266H123A8 8 0 0 0 115 274V332"/>
+
+ <text x="82" y="306">はい</text>
+</g>
+<g class="flow-edge" data-from="check" data-to="hold">
+ <path class="route" id="to-hold" pathLength="100" d="M330 266H357A8 8 0 0 1 365 274V332"/>
+
+ <text x="401" y="306">いいえ</text>
+</g>
+<g class="flow-node" role="button" aria-pressed="false" data-node="question" tabindex="0">
+ <rect x="147" y="14" width="186" height="50" rx="12"/>
+ <text x="240" y="45">{start}</text>
+</g>
+<g class="flow-node" role="button" aria-pressed="false" data-node="search" transform="translate(0 22)" tabindex="0">
+ <rect x="122" y="94" width="236" height="50" rx="12"/>
+ <text x="240" y="125">{action}</text>
+</g>
+<g class="flow-node" role="button" aria-pressed="false" data-node="check" transform="translate(0 44)" tabindex="0">
+ <path d="M240 174L330 222L240 270L150 222Z"/>
+ <text x="240" y="228">{decision}</text>
+</g>
+<g class="flow-node" role="button" aria-pressed="false" data-node="answer" transform="translate(0 44)" tabindex="0">
+ <rect x="15" y="290" width="200" height="54" rx="12"/>
+ <text x="115" y="323">{yes}</text>
+</g>
+<g class="flow-node" role="button" aria-pressed="false" data-node="hold" transform="translate(0 44)" tabindex="0">
+ <rect x="265" y="290" width="200" height="54" rx="12"/>
+ <text x="365" y="323">{no}</text>
+</g></svg>

@@ -1,0 +1,134 @@
+"""Ranked trees with a lane layout for cycles and multiple parents."""
+from collections import defaultdict
+from html import escape
+
+from core.model import array, count, fields, names, require, text
+
+
+def network(data, compact=False, precise=False):
+    fields(data, "title description nodes edges")
+    text(data["title"])
+    text(data["description"])
+    labels = data["nodes"]
+    names(labels, 2, 20, 14)
+    edges = array(data["edges"], 1, 36)
+    lanes = defaultdict(list)
+    ports = defaultdict(list)
+    routes, notes = [], []
+    for i, edge in enumerate(edges):
+        a, b, label = array(edge, 3, 3)
+        for index in (a,b):
+            count(index, 0, len(labels)-1)
+        text(label, 80)
+        side = 1 if b > a else -1
+        start, end = sorted((a,b))
+        lane = next((j for j, stop in enumerate(lanes[side]) if stop < start), len(lanes[side]))
+        if lane == len(lanes[side]):
+            lanes[side].append(end)
+        else:
+            lanes[side][lane] = end
+        routes.append((a,b,side,lane))
+        ports[a,side].append((i,0))
+        ports[b,side].append((i,1))
+        notes.append(f'<li><b>{i+1}</b><span>{escape(labels[a])} → {escape(labels[b])}　{escape(label)}</span></li>')
+    require(all(ports[n,1] or ports[n,-1] for n in range(len(labels))), "isolated node")
+    require(max(map(len,ports.values())) <= 6, "more than six ports on one side")
+    height = max(54, 22 * max(map(len, ports.values())) + 8)
+    step = height + 32
+    center = 184 + len(lanes[-1])*28
+    width = center + 184 + len(lanes[1])*28
+    parts = [f'<svg class="flow network" style="min-width:{width}px" viewBox="0 0 {width} {len(labels)*step}" '
+             f'role="group" aria-label="{escape(data["description"])}">',
+             '<defs><marker id="arrow" viewBox="0 0 10 10" orient="auto" refX="9" refY="5" markerWidth="6" markerHeight="6">'
+             '<path d="M0 0L10 5L0 10Z" fill="#665e55"/></marker></defs>']
+    if compact:
+        tree = tree_layout(labels, edges, parts, precise)
+        if tree:
+            return wrap(tree, notes)
+    for i, (a,b,side,lane) in enumerate(routes):
+        def port(n, role):
+            slots = ports[n,side]
+            return step*(n+.5) + (slots.index((i,role))-(len(slots)-1)/2)*22
+        y, z = port(a,0), port(b,1)
+        x = center + side*126
+        turn = x + side*(48+28*lane)
+        r = 7 if z > y else -7
+        route = (f"M{x} {y}H{turn-side*7}Q{turn} {y} {turn} {y+r}V{z-r}"
+                 f"Q{turn} {z} {turn-side*7} {z}H{x}")
+        parts.append(f'<g class="flow-edge" data-from="n{a}" data-to="n{b}">'
+                     f'<path class="route" id="edge{i}" pathLength="100" d="{route}"/>'
+                     f'<text x="{x+side*22}" y="{y+4}">{i+1}</text></g>')
+    for i, label in enumerate(labels):
+        y = step*(i+.5)
+        parts.append(f'<g class="flow-node" tabindex="0" role="button" aria-pressed="false" data-node="n{i}">'
+                     f'<rect x="{center-126}" y="{y-height/2}" width="252" height="{height}" rx="10"/>'
+                     f'<text x="{center}" y="{y+5}">{escape(label)}</text></g>')
+    return wrap(parts, notes)
+
+
+def wrap(parts, notes):
+    return ('<div class="network-wrap"><div class="diagram scroll">'+"".join(parts)+'</svg></div>'
+            '<ul class="changes">'+"".join(notes)+'</ul></div>')
+
+
+def tree_layout(labels, edges, parts, precise):
+    children = defaultdict(list)
+    parents = set()
+    for src, dst, _ in edges:
+        if dst in parents:
+            return None
+        parents.add(dst)
+        children[src].append(dst)
+    roots = set(range(len(labels))) - parents
+    if len(roots) != 1:
+        return None
+    box = max(144, max(map(len, labels))*15+24)
+    pitch = box + 24
+    positions = {}
+    leaves = 0
+
+    def place(node, depth):
+        nonlocal leaves
+        xs = [place(child, depth+1) for child in children[node]]
+        if xs:
+            x = (xs[0]+xs[-1])/2
+        else:
+            x = (leaves+.5)*pitch
+            leaves += 1
+        positions[node] = x, 24+depth*72
+        return x
+
+    place(roots.pop(), 0)
+    if len(positions) != len(labels):
+        return None
+    width = pitch*leaves
+    height = max(y for x,y in positions.values())+24
+    parts[0] = (f'<svg class="flow network" data-tree="" viewBox="0 0 {width} {height}" '
+                + parts[0][parts[0].index('role='):])
+    for i, (src,dst,_) in enumerate(edges):
+        x,y = positions[src]
+        z,w = positions[dst]
+        group = children[src]
+        x += (group.index(dst)-(len(group)-1)/2)*box/len(group)
+        route = f'M{x} {y+17}C{x} {y+37} {z} {w-37} {z} {w-17}'
+        if precise:
+            route = elbow(x, y+17, z, w-17)
+        parts.append(f'<g class="flow-edge" data-from="n{src}" data-to="n{dst}">'
+                     f'<path class="route" id="edge{i}" pathLength="100" d="{route}"/>'
+                     f'<text x="{(x+z)/2+(14 if x<=z else -14)}" y="{y+40 if x==z else y+30}">{i+1}</text></g>')
+    for i, label in enumerate(labels):
+        x,y = positions[i]
+        parts.append(f'<g class="flow-node" tabindex="0" role="button" aria-pressed="false" data-node="n{i}">'
+                     f'<rect x="{x-box/2}" y="{y-17}" width="{box}" height="34" rx="8"/>'
+                     f'<text x="{x}" y="{y+5}">{escape(label)}</text></g>')
+    return parts
+
+
+def elbow(x, start, z, end):
+    if abs(z-x) < 1:
+        return f"M{x} {start}L{z} {end}"
+    mid = (start+end)/2
+    r = min(5, abs(z-x)/2)
+    dx = r if z>x else -r
+    return (f"M{x} {start}V{mid-r}Q{x} {mid} {x+dx} {mid}"
+            f"H{z-dx}Q{z} {mid} {z} {mid+r}V{end}")

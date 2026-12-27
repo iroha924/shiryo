@@ -1,0 +1,4 @@
+
+#report .meta{min-height:40px}
+#report :is(pre,code,kbd,samp,input,select,option,textarea,button,svg,text),#report input::file-selector-button{font-family:inherit}
+.reference small svg{display:inline-block;width:.9em;vertical-align:-.08em}

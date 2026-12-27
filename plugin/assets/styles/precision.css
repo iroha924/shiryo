@@ -1,0 +1,56 @@
+
+.viewer .flow-node text,.viewer .sequence text{font-size:14px}
+.viewer .flow-edge text{font-size:11px}
+.viewer .message .wire,.viewer .flow-edge{stroke-width:1.4}
+.viewer .message.current .wire{stroke-width:2}
+.viewer .sequence .step-index{font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.viewer .sequence .phase-rule{stroke:var(--line);stroke-width:1}
+.viewer .message .row-bg{fill:transparent;pointer-events:none}
+.viewer .lifeline line{stroke:var(--muted);stroke-opacity:.5;stroke-dasharray:3 4}
+@media screen{
+ .viewer{--base:var(--surface,#fff);--wash:color-mix(in srgb,var(--paper) 45%,var(--base));--tint:color-mix(in srgb,var(--rust) 9%,var(--base));--soft:color-mix(in srgb,var(--green) 9%,var(--base))}
+ .viewer figure{max-height:var(--extent);border-radius:12px;gap:10px;padding:14px 18px}
+ .viewer.expanded{padding:clamp(14px,2vw,36px);justify-content:center}
+ .viewer.expanded figure,.viewer.expanded .viewer-tools{width:100%;max-width:1392px;margin-inline:auto}
+ .viewer figure>p{font-size:12px;line-height:1.5}
+ .viewer figcaption{font-size:13px;padding-top:9px}
+ .viewer .diagram svg{margin-block:0;align-self:flex-start}
+ .viewer .network-wrap{gap:20px;grid-template-columns:minmax(0,1fr) minmax(370px,40%);max-width:1240px;width:100%;align-self:center}
+ .viewer .diagram:has(.flow){background:radial-gradient(circle,color-mix(in srgb,var(--line) 60%,transparent) .75px,transparent 1px) center/16px 16px,var(--wash);border-radius:9px}
+ #report .viewer .flow-node{fill:var(--base);stroke:color-mix(in srgb,var(--muted) 42%,var(--base));stroke-width:1}
+ #report .viewer .flow-node.branch{fill:var(--tint);stroke:var(--clay)}
+ #report .viewer .flow-node.terminal{fill:var(--soft);stroke:color-mix(in srgb,var(--green) 58%,var(--base))}
+ #report .viewer .flow-node.terminal text{fill:var(--green)}
+ #report .viewer .flow-node.active{stroke:var(--rust);stroke-width:2;fill:var(--tint)}
+ #report .viewer .network .flow-edge text{stroke:var(--wash);stroke-width:4px;fill:var(--muted)}
+ #report .viewer .flow-edge.linked text{fill:var(--rust)}
+ .viewer .moving-arrow .shaft,.viewer .flow-edge.linked>.route{stroke-width:2.2}
+ .viewer .changes{padding:0;display:flex;flex-direction:column}
+ .viewer .changes li{flex:1 0 auto;gap:12px;line-height:1.55;font-size:13px;padding:5px 8px}
+ .viewer .changes li strong{font-size:14px;line-height:1.55}
+ #report .viewer .changes b{border:1px solid var(--line);border-radius:7px;padding:0;display:grid;place-items:center;width:26px;height:26px;font-size:12px;font-variant-numeric:tabular-nums;background:var(--wash);color:var(--muted)}
+ #report .viewer .changes li.linked b{background:var(--rust);color:var(--paper);border-color:transparent}
+ .viewer .changes li.linked{background:var(--tint)}
+ .viewer [data-messages]{gap:0}
+ .viewer .player{max-width:980px;width:100%;align-self:center;gap:4px;font-size:13px;margin:7px 0 0;padding:4px 8px;border-radius:9px}
+ .viewer .player button{width:30px;height:30px;border-radius:6px}
+ .viewer .player .play{width:32px}
+ .viewer .player button svg{width:16px}
+ .viewer .player select{padding:2px 4px}
+ .viewer .player output{min-width:4em}
+ #report .viewer .actor:not(.involved) rect{fill:var(--wash);stroke:var(--line)}
+ .viewer .sequence .actor.muted{opacity:.6}
+ .viewer .message text:not(.step-index){paint-order:stroke;stroke:var(--base);stroke-width:4;stroke-linejoin:round}
+ .viewer .message.current .row-bg{fill:var(--tint)}
+ .viewer .message.reply.current .row-bg{fill:var(--soft)}
+ .viewer .message.current text:not(.step-index){stroke:none}
+ .viewer .message.current .step-index{fill:currentColor;font-weight:700}
+ .viewer .sequence:has(.tracing) .message:not(.current){opacity:.5}
+ .viewer .sequence .message.preview .packet{animation-name:trace-wire}
+ @keyframes trace-wire{from{transform:translateX(10px);opacity:0}16%,84%{opacity:1}to{transform:translateX(var(--span));opacity:0}}
+ @media(max-height:810px){
+  .viewer figure{padding-block:8px;gap:5px}
+  .viewer .changes li{padding-block:3px}
+  .viewer .player{margin-top:4px}
+ }
+}

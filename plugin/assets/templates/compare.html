@@ -1,0 +1,14 @@
+<section class="box compare">
+<h2>更新前と更新後を見比べる</h2>
+<p>更新に使った前の HTML を選ぶと、値が変わった箇所を切り替えて読めます。前のファイルはこのブラウザ内だけで読み取ります。</p>
+<label>前の HTML <input type="file" accept=".html,text/html"></label>
+<p role="status"></p>
+<div class="compare-body" hidden>
+<div class="switch" role="group" aria-label="比較する版">
+<button type="button" aria-pressed="false">更新前</button>
+<button type="button" aria-pressed="true">更新後</button>
+<button type="button" class="forget">比較を終了</button>
+</div>
+<dl aria-live="polite"></dl>
+</div>
+</section>

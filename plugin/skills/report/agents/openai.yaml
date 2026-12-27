@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shiryo · 資料作成・更新"
+  short_description: "原稿や検証結果をタブと図表のある HTML にまとめ、作成後にレビューします。"
+  default_prompt: "Shiryo の $report を使って、原稿を HTML 資料にまとめてレビューまで進めてください。"

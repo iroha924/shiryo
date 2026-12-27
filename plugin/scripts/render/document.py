@@ -1,0 +1,344 @@
+"""Produce standalone reports. Only trusted assets supply markup and scripts."""
+import base64
+import json
+import re
+from html import escape
+
+from core.fonts import face_css, check_content
+from render.presentation import choose_icon, link_summary, typeset
+from render.network import network
+from render.sections import panels, page_icon, check_options, keys, page_html, revision_html
+from core import ASSETS
+from render.charts import ICONS, bars, charts, figure
+from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
+
+GENERATOR = "1.9.3"
+DEFAULT_FONT_JS = f"old.font ??= '{DEFAULT_FONT}'; "
+MULTIPLE = ("1.9.1", "1.9.2", GENERATOR)
+PLOTS = ("1.9.0",) + MULTIPLE
+PRECISE = ("1.8.0", "1.8.1") + PLOTS
+VIEWERS = ("1.7.0",) + PRECISE
+FONT_VERSIONS = ("1.6.0",) + VIEWERS
+MODES = ("1.5.0",) + FONT_VERSIONS
+DIAGRAMS = ("1.4.2",) + MODES
+INTERACTIVE = ("1.4.0", "1.4.1") + DIAGRAMS
+MARKER = '<script id="shiryo-data" type="application/json">'
+
+
+def asset(name):
+    return (ASSETS / name).read_text(encoding="utf-8")
+
+
+def font_css():
+    for name, weight in (("Regular", 400), ("Bold", 700)):
+        encoded = base64.b64encode((ASSETS / "fonts" / f"MPLUS1p-{name}.ttf").read_bytes()).decode()
+        yield ("@font-face{font-family:'M PLUS 1p';font-weight:" + str(weight)
+               + ";src:url(data:font/ttf;base64," + encoded + ") format('truetype')}")
+
+
+def prose(value, facts, accent=False):
+    def substitute(match):
+        key = match[1]
+        require(key in facts, f"unknown reference: {key}")
+        result = escape(facts[key])
+        return f'<span class="accent">{result}</span>' if accent else result
+
+    result = TOKEN.sub(substitute, escape(value))
+    require("{{" not in result and "}}" not in result, "unresolved placeholder")
+    return result
+
+
+def summary(doc, facts, guide=False, navigation=""):
+    data = doc["summary"]
+    content = f'<h2>{prose(data["title"], facts, True)}</h2><p>{prose(data["text"], facts)}</p>'
+    html = asset("templates/hero.html").replace("{content}", content)
+    html += navigation
+    boxes = []
+    if facts:
+        size = int(facts["total"])
+        methods = doc["evaluation"]["methods"]
+        counts = [int(facts[key]) for key in ("before", "after")]
+        html += (f'<dl class="stats"><div><dt>正答率</dt><dd class="accent">{facts["rate"]}</dd>'
+                 f'<small>{escape(methods[0])} {facts["baseline"]}</small></div>'
+                 f'<div><dt>正答数</dt><dd>{counts[1]} <small>/ {size}問</small></dd></div>'
+                 f'<div><dt>誤答数</dt><dd>{facts["errors"]} <small>問</small></dd></div></dl>')
+        boxes.append(f'<section class="box"><h2>{ICONS[1]}正答率の比較</h2>{bars(methods,counts,size)}</section>')
+    if data.get("items"):
+        items = "".join(f"<li><b>{prose(k,facts)}</b><small>{prose(v,facts)}</small></li>"
+                        for k, v in data["items"])
+        boxes.append(f'<section class="box"><h2>{ICONS[4]}{"要点" if guide else "主な結果"}</h2><ul>{items}</ul></section>')
+    return html + ('<div class="pair">' + "".join(boxes) + '</div>' if boxes else "")
+
+
+def discussion(blocks, facts):
+    parts = []
+    for key, block in blocks.items():
+        kind, value = next(iter(block.items()))
+        tag = {"heading": "h3" if parts else "h2", "text": "p", "note": "div"}[kind]
+        parts.append(f'<{tag} class="{kind}" id="block-{key}">{prose(value,facts)}</{tag}>')
+    return '<article class="article">' + "".join(parts) + '</article>'
+
+
+def sequence_width(data):
+    return 140 + 170 * (len(data["actors"]) - 1)
+
+
+def sequence(data):
+    actors = data["actors"]
+    messages = [{"from": a, "to": b, "label": label} for a, b, label in data["messages"]]
+    length = len(messages)
+    height = 80 + 70 * length
+    width = sequence_width(data)
+    parts = [f'<div class="scroll diagram" tabindex="0"><svg class="sequence" role="group" '
+             f'aria-label="{escape(data["title"])}" style="min-width:{width*.84}px" viewBox="0 0 {width} {height}">']
+    for i, actor in enumerate(actors):
+        parts.append(f'<g class="actor" role="button" aria-pressed="false" tabindex="0" transform="translate({70+i*170} 14)">'
+                     f'<line y1="50" y2="{height-25}"/><rect x="-57" width="114" height="50" rx="10"/>'
+                     f'<text y="32">{escape(actor)}</text></g>')
+    for i, (a, b, label) in enumerate(data["messages"]):
+        span = abs(a-b)*170
+        direction = 1 if b > a else -1
+        css = "message" if b > a else "message reply"
+        description = escape(f"{actors[a]}から{actors[b]}へ、{label}から再生")
+        parts.append(f'<g class="{css}" role="button" aria-label="{description}" tabindex="0" '
+                     f'transform="translate({70+170*a} {121+i*70})">'
+                     f'<text x="{direction*span/2}" y="-12">{escape(label)}</text>'
+                     f'<g transform="scale({direction} 1)" fill="currentColor">'
+                     f'<rect class="hit" y="-36" width="{span}" height="52"/>'
+                     f'<path class="wire" d="M0 0H{span-12}"/>'
+                     f'<path d="M{span-1} 0l-13 -6v12Z"/>'
+                     '<path class="packet" d="M0 0L-13 -7V-2H-33V2H-13V7Z"/></g></g>')
+    parts.append('<g class="pulse" aria-hidden="true"><circle r="12" fill="currentColor" opacity=".16"/>'
+                 '<circle r="5" fill="currentColor" stroke="white" stroke-width="1.5"/></g></svg></div>'
+                 '<div class="player" role="group" aria-label="シーケンス再生">')
+    for name, label, path in [
+        ("reset", "先頭に戻る", "M3 5H6V19H3ZM20 5L8 12L20 19Z"),
+        ("prev", "前の通信", "M15 4L7 12L15 20L17 18L11 12L17 6Z"),
+        ("play", "再生", "M6 3L21 12L6 21Z"),
+        ("next", "次の通信", "M9 4L17 12L9 20L7 18L13 12L7 6Z"),
+    ]:
+        parts.append(f'<button class="{name}" aria-label="{label}" title="{label}">'
+                     f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg></button>')
+    parts.append(f'<input type="range" aria-label="再生位置" min="0" max="{length}" step=".01" value="0">'
+                 f'<output>0 / {length}</output><select aria-label="再生速度">'
+                 '<option value=".5">0.5×</option><option value="1" selected>1×</option>'
+                 '<option value="1.5">1.5×</option><option value="2">2×</option></select></div>')
+    return f'<div data-messages="{escape(json.dumps(messages))}">' + "".join(parts) + '</div>'
+
+
+def diagrams(doc, generator, identifier=None):
+    parts = []
+    if "network" in doc:
+        data = doc["network"]
+        content = network(data, compact=generator in VIEWERS, precise=generator in PRECISE)
+        hint = ("図と番号付きの説明は連動します。クリックで固定、余白で解除"
+                if generator in VIEWERS else "番号は出発点を示します。クリックで固定、余白で解除")
+        parts.append(figure(12, data["title"], hint,
+                            content, data["description"]))
+    if "flow" in doc:
+        data = doc["flow"]
+        flow = asset("templates/flow.svg").format_map({k: escape(v) for k, v in data.items()})
+        parts.append(figure(12, data["title"], "ブロックをクリックして固定、余白で解除",
+                            f'<div class="scroll diagram">{flow}</div>', data["description"]))
+    if "sequence" in doc:
+        data = doc["sequence"]
+        parts.append(figure(13, data["title"], "矢印から再生、名前をクリックして固定",
+                            sequence(data), data["description"]))
+    if generator in VIEWERS:
+        if identifier:
+            prefix = f"fig-{identifier}-"
+            content = "".join(parts).replace(' id="', f' id="{prefix}')
+            return (f'<div class="viewer" data-diagram="{identifier}" '
+                    f'style="--arrow:url(#{prefix}arrow)">{content}</div>')
+        return '<div class="viewer">' + "".join(parts) + '</div>'
+    if generator in DIAGRAMS and "sequence" in doc:
+        width = sequence_width(doc["sequence"]) * .84
+        return f'<div class="pair diagrams" style="--sequence-min:{width}px">' + "".join(parts) + '</div>'
+    return '<div class="pair">' + "".join(parts) + '</div>'
+
+
+def render(doc, generator=GENERATOR, bundle=None, previous=""):
+    facts = validate(doc, legacy=generator not in FONT_VERSIONS)
+    require(generator in VIEWERS or "phases" not in doc.get("sequence", {}), "legacy sequence")
+    require(generator in MODES or "theme" not in doc, "legacy theme")
+    require(generator in FONT_VERSIONS or "font" not in doc, "legacy font")
+    name = doc.get("font", DEFAULT_FONT)
+    require((name == DEFAULT_FONT) == (bundle is None), "missing or unexpected font asset")
+    record = {"generator": generator, "document": doc}
+    if bundle:
+        require(bundle[0]["family"] == name, "requested font differs from asset")
+        record["fontAsset"] = bundle[0]
+    interactive = generator in INTERACTIVE
+    modern = interactive or generator == "1.3.0"
+    check_options(doc)
+    destinations = None
+    if interactive:
+        if "revision" in doc:
+            digest = doc.get("previous_sha256")
+            require(isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest), "missing original digest")
+        else:
+            require("previous_sha256" not in doc, "unexpected original digest")
+        destinations = set(keys(doc)) - {"changes"}
+        doc = typeset(doc)
+    else:
+        require("previous_sha256" not in doc, "legacy comparison metadata")
+    extended = doc.keys() & {"network", "pages", "labels", "order", "revision"}
+    if not modern:
+        require(generator == ("1.2.0" if extended else "1.0.0"), "wrong legacy format")
+        require("cards" not in doc["summary"], "legacy summary cannot include cards")
+    navigation = ""
+    if "cards" in doc["summary"]:
+        cards = doc["summary"]["cards"]
+        if interactive and isinstance(cards, list):
+            cards = link_summary(cards, doc.get("pages", {}))
+        navigation = panels("cards", cards, destinations - {"summary"} if interactive else None)
+    guide = generator in VIEWERS and not facts
+    intro = summary(doc, facts, guide, navigation if guide else "")
+    if not guide:
+        intro += navigation
+    pages = [("summary", "要約", 0, intro)]
+    if "evaluation" in doc or "scatter" in doc:
+        pages.append(("graphs", "グラフ", 1, charts(doc)))
+    if "flow" in doc or "sequence" in doc or "network" in doc:
+        pages.append(("diagrams", "処理図", 2, diagrams(doc, generator)))
+    if "discussion" in doc:
+        pages.append(("discussion", "考察", 3, discussion(doc["discussion"], facts)))
+    diagram_ids = set()
+
+    def inline_diagram(data):
+        fields(data, "id", "flow network sequence")
+        identifier = data["id"]
+        require(isinstance(identifier, str) and ID.fullmatch(identifier), "invalid diagram id")
+        require(identifier not in diagram_ids, "duplicate diagram id")
+        require(len(data) == 2, "expected one diagram kind")
+        diagram_ids.add(identifier)
+        validate_diagram(data)
+        return diagrams(data, generator, identifier)
+
+    extra = ""
+    if extended or modern:
+        extra = asset("styles/sections.css")
+        for index, (key, page) in enumerate(doc.get("pages", {}).items()):
+            body = page_html(page, modern, destinations - {key} if interactive else None, generator in FONT_VERSIONS,
+                             generator in PLOTS, inline_diagram if generator in MULTIPLE else None)
+            icon = page_icon(page) if modern else (3, 4, 11, 0)[index % 4]
+            pages.append((key, page["label"], icon, body))
+        if "revision" in doc:
+            body = revision_html(doc["revision"], generator in MODES, generator in FONT_VERSIONS)
+            if interactive:
+                body = asset("templates/compare.html") + body
+            pages.append(("changes", "変更点", 4, body))
+        order = keys(doc)
+        pages.sort(key=lambda page: order.index(page[0]))
+    tabs, panel_tags = [], []
+    used = set()
+    for i, (key, label, icon, body) in enumerate(pages):
+        if "note" in doc and key == ("diagrams" if "flow" in doc or "sequence" in doc or "network" in doc else "summary"):
+            body += f'<div class="note">{prose(doc["note"],facts)}</div>'
+        label = escape(doc.get("labels", {}).get(key, label))
+        glyph = ICONS[icon]
+        if interactive:
+            icon, glyph = choose_icon(label, icon, used, key)
+        icon_attr = f' data-icon="{icon}"' if modern else ""
+        tabs.append(f'<button role="tab" id="tab{i}" data-section="{key}" data-index="{i}" '
+                    f'aria-controls="page{i}"{icon_attr}>{glyph}<span>{label}</span></button>')
+        panel_tags.append(f'<section role="tabpanel" tabindex="0" id="page{i}" aria-labelledby="tab{i}">{body}</section>')
+    meta = "".join(f'<span>{escape(doc[k])}</span>' for k in ("date", "subtitle", "source") if k in doc)
+    metadata = f'<div class="meta">{meta}</div>' if meta else ""
+    payload = json.dumps(record, ensure_ascii=False,
+                         allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
+    css = asset("styles/style.css")
+    js = asset("scripts/report.js" if generator in MULTIPLE else "legacy/report-1.9.0.js")
+    if modern:
+        for i in range(4):
+            css = css.replace(f"#tab{i}", f'[data-icon="{i}"]')
+        extra += asset("styles/layout.css")
+        js += asset("scripts/copy.js")
+    if interactive:
+        extra += asset("styles/interactive.css")
+        js += asset("scripts/interactive.js" if generator in PLOTS else "legacy/interactive-1.8.js")
+        if "revision" in doc:
+            compare = asset("scripts/compare.js")
+            if generator in MODES:
+                compare = compare.replace("const labels = {", "const labels = {theme:'テーマ',")
+                compare = compare.replace("if (old.id", "old.theme ??= 'classic'; if (old.id")
+            if generator in FONT_VERSIONS:
+                compare = compare.replace("const labels = {", "const labels = {font:'フォント',")
+                compare = compare.replace("old.theme ??=", DEFAULT_FONT_JS + "old.theme ??=")
+            js += compare
+    if generator in ("1.4.1",) + DIAGRAMS:
+        extra += asset("styles/refinements.css")
+        js += asset("scripts/refinements.js")
+    if generator in DIAGRAMS:
+        extra += asset("styles/diagrams.css")
+    title = escape(doc["title"])
+    theme_attr = ""
+    if generator in MODES:
+        selected = doc.get("theme", "classic")
+        theme_attr = f' data-theme="{selected}"'
+        metadata = asset("templates/mode.html") + metadata
+        extra += asset("styles/mode.css")
+        js += asset("scripts/mode.js")
+    if generator in VIEWERS:
+        extra += asset("styles/viewer.css")
+        # Keep the original runtime byte-identical for regeneration of older reports.
+        hooks = {
+            "sections.indexOf(location.hash.slice(1))": "sections.indexOf(location.hash.slice(1).split('/')[0])",
+            "121+70*i": "rows[i].transform.baseVal[0].matrix.f",
+            "step===0?64": "step===0?0",
+            "70+170*i": "people[i].transform.baseVal[0].matrix.e",
+            "lastStep=number": "lastStep=number;panel.dispatchEvent(new CustomEvent('stepchange',{detail:number}))",
+            "if(focus)history": "report.dispatchEvent(new Event('chapter'));if(focus)history",
+        }
+        if generator in PRECISE:
+            start = js.index("  const base=point(distance-13)")
+            stop = js.index(" }\n return frames.join", start)
+            js = js[:start] + "  frames.push(arrowTip(tip,point(distance-8)))\n" + js[stop:]
+            hooks["tail+700/length"] = "tail+450/length"
+        for old, new in hooks.items():
+            require(js.count(old) == 1, "unexpected viewer runtime")
+            js = js.replace(old, new)
+        if generator in PRECISE:
+            extra += asset("styles/precision.css")
+            if generator in ("1.8.1",) + PLOTS:
+                extra += asset("styles/fullscreen.css")
+                js += asset("scripts/fullscreen.js")
+                js += asset("scripts/viewer.js" if generator in MULTIPLE else "legacy/viewer-1.9.0.js")
+            else:
+                js += asset("legacy/viewer-1.8.js")
+        else:
+            js += asset("legacy/viewer-1.7.js")
+    if generator in FONT_VERSIONS:
+        theme_attr += f' data-font="{name}"'
+        js = js.replace("⌘C", "Cmd+C")
+        check_content(name, bundle, title + metadata + "".join(tabs + panel_tags), js, previous)
+        extra += asset("styles/typography.css")
+        if selected == "kohaku":
+            extra += asset("themes/kohaku.css")
+        css = css.replace("'M PLUS 1p',sans-serif", f"'{name}'")
+        extra = extra.replace("ui-monospace,'M PLUS 1p',monospace", "inherit")
+    if generator in MULTIPLE:
+        css = css.replace("marker-end:url(#arrow)", "marker-end:var(--arrow,url(#arrow))")
+        extra += asset("styles/multiple.css")
+        if generator != "1.9.1":
+            extra += "@media screen{#report .viewer .changes li > b{place-content:center;text-align:center;line-height:1}}"
+    if generator in PLOTS:
+        extra += asset("styles/plots.css")
+    license_text = "License included in fontAsset" if bundle else asset("fonts/OFL.txt")
+    faces = face_css(name, bundle) if bundle else font_css()
+    return f"""<!doctype html>
+<html lang="ja"{theme_attr}><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<!-- {asset('icons/lucide.txt')} -->
+<style>/* {license_text} */
+{''.join(faces)}
+{css}{extra}</style></head><body>
+<main id="report">{metadata}
+<h1>{title}</h1>
+<div id="tabs" role="tablist" aria-label="レポートの章">{''.join(tabs)}</div>
+{''.join(panel_tags)}</main>
+<div id="tooltip" role="tooltip" hidden><span></span><b></b></div>
+{MARKER}{payload}</script>
+<script>{js}</script></body></html>
+"""

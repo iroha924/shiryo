@@ -1,0 +1,48 @@
+
+#mode{z-index:4;float:right;position:sticky;top:9px;margin:0 0 0 16px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--surface,#fff);color:var(--rust)}
+#mode:hover{border-color:currentColor;box-shadow:0 2px 8px #100a051a}
+#mode[aria-pressed=false] .sun,#mode[aria-pressed=true] .moon{display:none}
+#tabs{padding-right:52px;clear:both}
+@media print{#mode{display:none}#report .meta{margin-right:0}}
+@media screen{
+ :root[data-mode=dark]{color-scheme:dark;--ink:#f5efe5;--muted:#cfc3b6;--paper:#201f1d;--surface:#2c2b28;--raised:#383631;--line:#57534d;--rust:#ffab85;--green:#8ad5c0;--clay:#ed936b;--peach:#4c352b}
+ [data-mode=dark] :is(.box,.article,.hero,figure,.stats,.cards li,.columns li,.switch .forget,.player select,.heat th){background-color:var(--surface)}
+ [data-mode=dark] :is(.hero p,figcaption,.timeline li p,.cards li p,.columns li p){color:var(--muted)}
+ [data-mode=dark] :is(#tabs,li+li,figcaption,.player,.player select,.meta span,.comparison thead th,.comparison tr td){border-color:var(--line)}
+ [data-mode=dark] :is(thead,.track,.player,.scroll tbody tr:last-child,.comparison :is(th,td):first-child,.comparison thead th,.content .plot){background:var(--raised)}
+ [data-mode=dark] :is(.timeline li)::before,[data-mode=dark] :is(.note,.readout,h2 .icon,.changes b,.switch button,[role=tab]:hover),[data-mode=dark] .compare input::file-selector-button{background:var(--peach);color:var(--rust);border-color:#975d44}
+ [data-mode=dark] .timeline li::after{border-color:var(--line)}
+ [data-mode=dark] #report :is(.comparison tbody tr:hover th,table tbody tr:hover,.scroll table:not(.heat) .selected-row,.player button:enabled:hover){background:#534236}
+ [data-mode=dark] .heat td{color:#222}
+ [data-mode=dark] .heat tbody tr:hover td{outline-color:var(--clay)}
+ [data-mode=dark] :is(.player .play,.switch button[aria-pressed=true]){background:var(--rust);color:#231e19}
+ [data-mode=dark] #report .player .play:enabled:hover{background:#ffc9a8}
+ [data-mode=dark] :is(.flow-node,.actor rect){fill:#393732;stroke:#8e8374}
+ [data-mode=dark] :is(.flow-node[data-node=check],.actor.involved rect){fill:var(--peach);stroke:var(--clay)}
+ [data-mode=dark] .flow-node[data-node=answer]{fill:#25483e;stroke:#77bda8}
+ [data-mode=dark] .actor.sending rect{fill:#984122}
+ [data-mode=dark] .actor.receiving rect{fill:#35685c}
+ [data-mode=dark] .flow-edge{stroke:var(--muted)}
+ [data-mode=dark] .flow marker path{fill:var(--muted)}
+ [data-mode=dark] .network .flow-edge text{stroke:var(--surface)}
+ [data-mode=dark] .flow .flow-node.active,[data-mode=dark] .flow-edge.linked,[data-mode=dark] .moving-arrow .shaft{stroke:var(--rust)}
+ [data-mode=dark] .moving-arrow .tip{fill:var(--rust)}
+ [data-mode=dark] .flow-edge.linked>.route{stroke:#86563f}
+ [data-mode=dark] svg:not(.sequence) text{fill:var(--ink)}
+ [data-mode=dark] svg [stroke="#ded8d1"]{stroke:var(--line)}
+ [data-mode=dark] :is(svg [data-tip],.pie i,.keys span,.track .new){filter:brightness(1.32)}
+ [data-mode=dark] svg [data-tip][aria-pressed=true]{stroke:var(--ink)}
+ [data-mode=dark] [data-tip][aria-pressed=true]{outline-color:var(--rust)}
+ [data-mode=dark] .land{opacity:.72}
+ [data-mode=dark] #tooltip{background:#fff1df;color:#2c2823}
+ [data-mode=dark] #tooltip span{color:#7b3923}
+ [data-mode=dark] :focus-visible{outline-color:var(--green)}
+}
+@media screen{
+ [data-mode=dark] #report .note{color:var(--ink);border-left-color:var(--clay)}
+ [data-mode=dark] .plot polyline,[data-mode=dark] .legend span+span::before{filter:brightness(1.32)}
+ [data-mode=dark] .legend span:first-child::before{background:#489888}
+ [data-mode=dark] .stack .legend span:first-child::before{background:#35685c}
+ [data-mode=dark] .stack .legend span+span::before{filter:none}
+ [data-mode=dark] #report .cards li:has(.jump:is(:hover,:focus-visible)){border-color:var(--clay)}
+}

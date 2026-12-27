@@ -1,0 +1,38 @@
+.plot{
+ --c1:#28685f;--c2:#b64e2d;--c3:#86601c;--c4:#76588c;--c5:#395e91;--c6:#a34064;
+ --c7:#497629;--c8:#82513b;--c9:#2b708c;--c10:#98412e;--c11:#556180;--c12:#535e39;
+ font-variant-numeric:tabular-nums
+}
+[data-mode=dark] .plot{
+ --c1:#80ccb9;--c2:#f29576;--c3:#e5ba66;--c4:#cca2e6;--c5:#96bdf4;--c6:#f09bb4;
+ --c7:#b6cf76;--c8:#d8a68b;--c9:#81cee4;--c10:#ec8874;--c11:#afbbda;--c12:#bfcb94
+}
+[data-theme=kohaku] .plot{--c1:var(--olive);--c2:var(--brick);--c4:var(--plum);--c5:var(--lake);--c6:var(--blue)}
+#report .plot :is([data-tip],.keys span,polyline){filter:none}
+#report .plot :is(td,th:not(:first-child)){text-align:right}
+.plot [data-tip]{scroll-margin:90px 10px 20px}
+.plot[data-kind=stacked] rect{stroke:var(--raised,#fffcf8);stroke-width:1px}
+.plot .guide,.plot path[stroke="#dad3c8"]{stroke:var(--line);fill:none}
+.plot .plot-canvas{max-height:none;max-width:900px;margin:auto}
+.plot .scroll{max-height:65vh}
+.plot .axes{color:var(--muted);font-size:.9rem;text-align:center}
+.plot .axes:first-of-type{text-align:left}
+.plot .distribution{display:grid;grid-template-columns:36% minmax(0,1fr);gap:5%;align-items:center}
+.plot .distribution svg{max-width:280px;margin:auto}
+.distribution svg [data-tip]{stroke:var(--raised,#fffcf8);stroke-width:2;pointer-events:visibleFill}
+.breakdown>div{display:grid;grid-template-columns:12px minmax(3em,1fr) auto 6em;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+.breakdown i{height:12px;border-radius:3px}
+.breakdown span:last-child{text-align:right;color:var(--muted)}
+.breakdown strong{display:block;text-align:right;padding-top:10px}
+.plot .scale{display:flex;align-items:center;gap:10px;justify-content:flex-end;color:var(--muted);margin-bottom:12px}
+.plot .scale i{width:112px;height:10px;border-radius:6px;background:linear-gradient(to right,var(--surface,#fff),color-mix(in srgb,var(--c1) 32%,var(--surface,#fff)))}
+#report .matrix :is(td,th){min-width:5em;white-space:nowrap}
+.matrix td{padding:2px}
+.matrix button{padding:12px;width:100%;text-align:right;border-radius:5px;color:var(--ink);background:color-mix(in srgb,var(--c1) calc(var(--level)*.32),var(--surface,#fff))}
+.matrix button:hover{box-shadow:inset 0 0 0 2px var(--rust)}
+.matrix .missing{color:var(--muted);padding-right:14px}
+#report .plot [data-tip]:focus-visible{outline:2px dashed var(--ink);outline-offset:2px}
+#report .plot svg [data-tip][aria-pressed=true]{stroke:var(--ink);stroke-width:3px}
+#report .plot button[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--ink)}
+#report .plot .selected-row>*{box-shadow:inset 0 2px var(--rust),inset 0 -2px var(--rust)}
+@media print{.plot .scroll{max-height:none}}

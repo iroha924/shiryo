@@ -1,0 +1,13 @@
+.timeline{--step-size:38px}
+.timeline li b{line-height:var(--step-size)}
+.timeline li::before{width:var(--step-size);height:var(--step-size);line-height:1;font-variant-numeric:tabular-nums}
+.timeline li p{margin-top:4px;text-wrap:pretty;max-width:none}
+.note,.content .note{line-break:strict;text-wrap:wrap;white-space:pre-line}
+.note .sentence,.timeline .sentence{display:inline-block;vertical-align:top;max-width:100%;text-wrap:pretty}
+@media screen{
+ #report table tbody tr:hover{background-color:#f9eee3}
+ #report .comparison tbody tr:hover th{background-color:#f4e1cf}
+ #report .heat tbody tr:hover th{background-color:#f9eee3}
+ #report .heat tbody tr:hover td{outline:2px solid #a3432670;outline-offset:-2px}
+ .scroll table:not(.heat) .selected-row{background-color:#fff2e5}
+}

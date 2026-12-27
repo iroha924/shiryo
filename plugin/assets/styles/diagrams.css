@@ -1,0 +1,12 @@
+@media screen{
+ .pair.diagrams{display:flex;flex-wrap:wrap;align-items:flex-start}
+ .diagrams>figure{flex:1 1 0;min-width:min(100%,462px)}
+ .diagrams>figure:has(.network){flex-basis:100%}
+ .diagrams>figure:has(.sequence){min-width:min(100%,max(462px,var(--sequence-min) + 62px))}
+ .diagrams .diagram:has(.flow:not(.network)){width:100%;max-width:560px;margin-inline:auto}
+ .diagrams [data-messages]{width:100%;max-width:max(640px,var(--sequence-min));margin-inline:auto}
+ .pair.diagrams> :only-child [data-messages] .diagram{max-width:none}
+}
+@media print{
+ .diagram .sequence{min-width:0!important}
+}
