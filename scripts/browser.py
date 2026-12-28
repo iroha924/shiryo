@@ -1384,6 +1384,9 @@ def check_cases(browser, folder):
             require(shown() == [f"Q-{i:03}" for i in range(1, 40, 4)], "area and verdict")
             query.fill("ｑ-００５")
             require(shown() == ["Q-005"] and root.locator("output").inner_text() == "1 / 40件", "full-width search")
+            for word in ("理由は", "回答", "旧方式", "期待回答", "Q-0 期待回答"):
+                query.fill(word)
+                require(not shown(), f"labels are not searched: {word}")
             query.fill("存在しない語")
             require(not shown() and "該当する質問がありません" in root.locator("output").inner_text(), "no match")
             query.fill("")

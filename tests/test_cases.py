@@ -96,13 +96,25 @@ class CaseTests(unittest.TestCase):
         # Naming the same methods again must not bypass the comparison.
         with self.assertRaisesRegex(ValueError, "正答1"):
             render(report(rows, [["A", 2, 2, 2], totals[1]], methods=["現行", "改良"]))
+        for methods in (["改良", "現行"], ["改良"], ["改良", "別"]):
+            mixed = deepcopy(rows)
+            for row in mixed:
+                row["results"] = row["results"][::-1][:len(methods)]
+            with self.subTest(methods=methods):
+                render(report(mixed, totals, methods=methods))
+                with self.assertRaisesRegex(ValueError, "A / 改良.*正答2.*1"):
+                    render(report(mixed, [["A", 2, 1, 1], totals[1]], methods=methods))
         # Another evaluation in the same report has its own totals.
         render(report(rows, [["Z", 9, 1, 2]], methods=["別1", "別2"]))
 
     def test_part(self):
         rows = [case("a", "wrong", "correct", area="A"), case("b", "excluded", "wrong", area="A")]
         html, _, _ = shown(report(rows, [["A", 200, 100, 150]], scope="part"))
-        self.assertIn("200問中2問を掲載", plain(html))
+        # The denominator holds judged cases only, so a mixed list is not a fraction of it.
+        self.assertIn("2問を掲載（集計の母数は200問）", plain(html))
+        self.assertNotIn("200問中", plain(html))
+        html, _, _ = shown(report(rows[:1], [["A", 200, 100, 150]], scope="part"))
+        self.assertIn("200問中1問を掲載", plain(html))
         for totals in ([["A", 200, 200, 150]], [["A", 200, 100, 0]], [["A", 200, 100, 200]], [["B", 200, 1, 1]]):
             with self.subTest(totals=totals), self.assertRaises(ValueError):
                 render(report(rows, totals, scope="part"))

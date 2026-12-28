@@ -32,7 +32,7 @@ def tally(rows, method):
     return {key: verdicts.count(key) for key in VERDICTS}
 
 
-def reconcile(rows, evaluation, part):
+def reconcile(rows, methods, evaluation, part):
     """Pending and excluded cases never count toward the published denominator."""
     areas = {row[0]: row for row in evaluation["rows"]}
     for row in rows:
@@ -40,8 +40,10 @@ def reconcile(rows, evaluation, part):
         require(row["area"] in areas, f"case {row['id']}: area {row['area']} is not in evaluation")
     for area, size, *correct in evaluation["rows"]:
         listed = [row for row in rows if row["area"] == area]
-        for i, (method, expected) in enumerate(zip(evaluation["methods"], correct)):
-            found = tally(listed, i)
+        for method, expected in zip(evaluation["methods"], correct):
+            if method not in methods:
+                continue
+            found = tally(listed, methods.index(method))
             judged = found["correct"] + found["wrong"]
             if part:
                 require(found["correct"] <= expected and found["wrong"] <= size - expected,
@@ -78,15 +80,18 @@ def cases(data, evaluation=None):
     scope = data.get("scope", "all")
     require(scope in ("all", "part"), "cases scope must be all or part")
     part = scope == "part"
-    linked = evaluation is not None and methods == evaluation["methods"]
+    linked = evaluation is not None and bool(set(methods) & set(evaluation["methods"]))
     require(("total" in data) == (part and not linked), "cases total is only for a part without matching evaluation totals")
     if linked:
-        reconcile(rows, evaluation, part)
+        reconcile(rows, methods, evaluation, part)
         total = sum(row[1] for row in evaluation["rows"])
     elif part:
         total = data["total"]
         count(total, len(rows)+1)
     scale = f"{total}問中{len(rows)}問を掲載" if part else f"全{len(rows)}問"
+    if part and linked and any(result["verdict"] in ("pending", "excluded") for row in rows for result in row["results"]):
+        # The published denominator holds judged cases only, so this list is not a fraction of it.
+        scale = f"{len(rows)}問を掲載（集計の母数は{total}問）"
     counts = []
     for i, method in enumerate(methods):
         found = tally(rows, i)

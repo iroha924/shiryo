@@ -3,7 +3,10 @@ for(const root of document.querySelectorAll('.cases')){
  const query=tools.querySelector('input'), status=tools.querySelector('output')
  const area=tools.querySelector('[data-pick=area]'), verdict=tools.querySelector('[data-pick=verdict]')
  const fold=value=>value.normalize('NFKC').toLowerCase()
- const cases=[...root.querySelectorAll('.case')].map(el=>({el,text:fold(el.textContent)}))
+ const cases=[...root.querySelectorAll('.case')].map(el=>{
+  const parts=[...el.querySelectorAll('.case-id,.case-area,.case-question,p')].filter(part=>!part.querySelector('.unrecorded'))
+  return {el,text:fold(parts.map(part=>part.textContent).join('\n'))}
+ })
  function filter(){
   const words=fold(query.value).split(/\s+/).filter(Boolean)
   let shown=0
