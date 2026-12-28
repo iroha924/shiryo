@@ -47,6 +47,7 @@ class MindmapTests(unittest.TestCase):
                          ["検索基盤の移行 / 社内 / 認証", "検索基盤の移行 / 社外 / 認証"])
         self.assertEqual(re.findall(r'data-from="(\w+)" data-to="(\w+)"', first)[:4],
                          [("n0", "n1"), ("n1", "n2"), ("n2", "n3"), ("n2", "n4")])
+        self.assertNotIn("aria-pressed", first.split('class="flow routed mind')[-1].split("</svg>")[0])
         # Every branch except the root can be closed, and states how much it would hide.
         self.assertEqual(re.findall(r'data-node="(\w+)"[^>]* aria-expanded="true" aria-description="([^"]+)"', first), [
             ("n1", "下に4項目"), ("n2", "下に2項目"), ("n6", "下に5項目"), ("n7", "下に3項目")])

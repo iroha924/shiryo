@@ -11,9 +11,9 @@
 @media screen{
  .viewer .mind .flow-edge.dim{opacity:1}
  .viewer .mind .flow-edge.dim>.route{stroke:color-mix(in srgb,var(--ink) 14%,var(--wash,#fff))}
+ .viewer .mind .flow-node:not(.mind-branch){cursor:default}
  .mind .mind-shape{transition:fill .16s ease,stroke .16s ease}
  #report .viewer .mind .flow-node{outline:none}
- #report .viewer .mind .flow-node:hover .mind-shape{stroke:var(--rust)}
  #report .viewer .mind .flow-node:is(.active,:focus-visible) .mind-shape{stroke:var(--rust);stroke-width:2}
  #report .viewer .mind .flow-node.active:not(.mind-root) .mind-shape{fill:color-mix(in srgb,var(--rust) 12%,var(--surface,#fff))}
  #report .viewer .mind .flow-edge.linked>.route{marker-end:none;stroke:var(--rust);stroke-width:2}

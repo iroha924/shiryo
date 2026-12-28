@@ -337,19 +337,21 @@ async function measure(window) {
       }
     }
     for (const node of panel.querySelectorAll('.flow-node')) {
-      node.dispatchEvent(new MouseEvent('click', {bubbles:true}))
+      const mind = node.closest('.mind')
+      node.dispatchEvent(mind ? new PointerEvent('pointerenter') : new MouseEvent('click', {bubbles:true}))
       const edges = [...node.closest('.flow').querySelectorAll('.flow-edge')]
       const linked = edge => {
-        if (!node.closest('.mind')) return [edge.dataset.from, edge.dataset.to].includes(node.dataset.node)
+        if (!mind) return [edge.dataset.from, edge.dataset.to].includes(node.dataset.node)
         const path = id => node.ownerSVGElement.querySelector('[data-node='+id+']').getAttribute('aria-label') + ' / '
         const own = path(node.dataset.node), end = path(edge.dataset.to)
         return end.startsWith(own) && end !== own || own.startsWith(end)
       }
-      if (!node.matches('.active[aria-pressed=true]') || edges.some(edge => edge.matches('.linked') !== linked(edge))) {
+      if (!node.matches(mind ? '.active:not([aria-pressed])' : '.active[aria-pressed=true]') || edges.some(edge => edge.matches('.linked') !== linked(edge))) {
         failures.push('flow ' + node.dataset.node)
       }
       const scope = node.closest('.viewer') || panel
-      scope.click()
+      if (mind) node.dispatchEvent(new PointerEvent('pointerleave'))
+      else scope.click()
       if (scope.querySelector('.flow-node.active')) failures.push('flow reset')
     }
     for (const text of panel.querySelectorAll('svg text')) {

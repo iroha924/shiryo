@@ -826,44 +826,45 @@ def check_mindmap(page):
     inside, outside = f"{root} / 社内利用 / 認証", f"{root} / 社外公開 / 認証"
     toggle = lambda path: viewer.locator(f'.flow-node[aria-label="{path}"]')
     toggle(inside).click()
-    require(state() == first and toggle(inside).get_attribute("aria-pressed") == "true", "mindmap first press selects")
-    toggle(inside).click()
     require(names() == [name for name in everything if not name.startswith(inside+" / ")], "mindmap closes one branch")
     require(toggle(inside).get_attribute("aria-expanded") == "false" and
             toggle(outside).get_attribute("aria-expanded") == "true", "mindmap same name")
     require(toggle(inside).locator(".mind-count").inner_html() == "2" and toggle(inside).locator(".mind-count").is_visible() and state()["height"] < first["height"], "mindmap closed count")
     toggle(inside).press("Enter")
     require(state() == first, "mindmap reopens")
-    toggle(inside).press("Enter")
-    page.keyboard.press("Escape")
-    toggle(inside).click()
-    require(state() == first and toggle(inside).get_attribute("aria-pressed") == "true", "mindmap closed branch opens at once")
-    toggle(root).click()
     toggle(root).click()
     require(state() == first and toggle(root).get_attribute("aria-expanded") is None, "mindmap root stays open")
 
-    # A selection inside a closed branch moves to that branch.
+    # Hovering follows the path and everything below. A click never pins it.
+    away = lambda: page.mouse.move(0, 0)
+    marked = lambda: viewer.locator('.linked,.active,.dim').count()
     leaf = viewer.locator(f'.flow-node[aria-label="{inside} / SSO に統一"]')
-    leaf.click()
+    leaf.hover()
     require(viewer.locator('.flow-edge.linked').count() == 3, "mindmap path")
-    before = toggle(inside).bounding_box()["y"]
-    toggle(inside).press("ArrowLeft")
-    require(abs(toggle(inside).bounding_box()["y"]-before) < 3, "mindmap keeps its place")
-    pressed = viewer.locator('.flow-node[aria-pressed=true]')
-    require(pressed.count() == 1 and pressed.get_attribute("aria-label") == inside, "mindmap selection moves")
-    require(viewer.locator('.flow-edge.linked:not(.folded)').count() == 2, "mindmap closed path")
-    pressed.press("ArrowRight")
-    require(state() == first and viewer.locator('.flow-edge.linked').count() == 4, "mindmap arrow opens")
-    pressed.press("ArrowLeft")
-    require(names() == [name for name in everything if not name.startswith(inside+" / ")], "mindmap arrow closes")
-    pressed.press("ArrowRight")
     order = viewer.locator('.flow-edge').evaluate_all("edges => edges.map(edge => edge.matches('.linked'))")
-    require(order == sorted(order), "mindmap selected lines in front")
+    require(order == sorted(order), "mindmap highlighted lines in front")
+    leaf.click()
+    away()
+    require(not marked() and state() == first, "mindmap leaf click stays free")
+    toggle(inside).hover()
+    require(viewer.locator('.flow-edge.linked').count() == 4, "mindmap branch path")
+    before = toggle(inside).bounding_box()["y"]
+    toggle(inside).click()
+    require(abs(toggle(inside).bounding_box()["y"]-before) < 3, "mindmap keeps its place")
+    require(viewer.locator('.flow-edge.linked:not(.folded)').count() == 2, "mindmap closed path")
+    away()
+    require(not marked() and len(names()) == len(everything)-2, "mindmap branch click stays free")
+    toggle(inside).press("ArrowRight")
+    require(state() == first and viewer.locator('.flow-edge.linked').count() == 4, "mindmap arrow opens")
+    toggle(inside).press("ArrowLeft")
+    require(names() == [name for name in everything if not name.startswith(inside+" / ")], "mindmap arrow closes")
+    toggle(inside).press("ArrowRight")
+    leaf.focus()
     button("最上位だけ表示").click()
+    away()
     require(names() == [root]+[f'{root} / {item["name"]}' for item in MINDMAP["root"]["children"]], "mindmap top level")
-    require(viewer.locator('.flow-node[aria-pressed=true]').get_attribute("aria-label") == f"{root} / 社内利用", "mindmap selection top")
+    require(not marked(), "mindmap top level highlight")
     require(button("最上位だけ表示").is_disabled(), "mindmap collapse state")
-    page.keyboard.press("Escape")
 
     # Search opens only what it needs, and Escape restores the closed branches.
     closed = state()
@@ -1079,9 +1080,6 @@ def check_steady_toggle(page, viewer):
         control.evaluate("el => el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'})")
         # Leave room to scroll, since a page cannot move past its own ends.
         page.evaluate("() => scrollTo(0, Math.min(scrollY, document.documentElement.scrollHeight-innerHeight-150))")
-        control.dispatch_event("click")
-        if control.get_attribute("aria-expanded") == "false":
-            control.dispatch_event("click")
         box = control.bounding_box()
         x, y = box["x"]+min(5, box["width"]/2), box["y"]+box["height"]/2
         for expected in ("false", "true"):
@@ -1094,8 +1092,8 @@ def check_steady_toggle(page, viewer):
     for i in (3, 5):
         twice(viewer.locator('.mind-branch').nth(i))
     centered = "el => { const a = el.querySelector('.mind').getBoundingClientRect(), b = el.querySelector('.diagram').getBoundingClientRect(); return Math.abs(a.left+a.right-b.left-b.right) }"
-    viewer.locator('.mind-branch').nth(4).click(click_count=2)
-    require(viewer.locator('.folded').count(), "mindmap double click closes")
+    viewer.locator('.mind-branch').nth(4).click()
+    require(viewer.locator('.folded').count(), "mindmap click closes")
     viewer.get_by_role("button", name="すべて開く").click()
     require(viewer.evaluate(centered) < 3, "mindmap centered again")
     for _ in range(8):
@@ -1182,7 +1180,7 @@ def check_full_screen(browser, folder):
         page.goto(path.as_uri() + "#diagrams/item/map-scope/dark")
         page.reload()
         require(viewer.get_attribute("data-diagram") == "map-scope" and not viewer.locator('.folded').count(), "mindmap full screen")
-        viewer.locator('.mind-branch').first.click(click_count=2)
+        viewer.locator('.mind-branch').first.click()
         require(viewer.locator('.flow-node.folded').count() == 7, "mindmap full screen close")
         toggle = viewer.locator('.mind-branch').first
         box = toggle.bounding_box()

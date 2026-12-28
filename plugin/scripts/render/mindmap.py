@@ -140,12 +140,12 @@ def mindmap(data):
         spans = "".join(f'<tspan x="{x+13:g}" dy="{LINE if n else 0}">{escape(line)}</tspan>'
                         for n, line in enumerate(node["lines"]))
         parent = "" if node["parent"] is None else f' data-parent="n{node["parent"]}"'
-        count = opened = ""
+        count, opened = "", ' role="group"'
         if node["children"] and parent:
-            opened = f' aria-expanded="true" aria-description="下に{node["hidden"]}項目"'
+            opened = f' role="button" aria-expanded="true" aria-description="下に{node["hidden"]}項目"'
             count = f'<text class="mind-count" x="{x+w-6:g}" y="{y+h/2+4:g}">{node["hidden"]}</text>'
         kind = " mind-branch" if parent else " mind-root"
-        parts.append(f'<g class="flow-node{kind if node["children"] else ""}" tabindex="0" role="button" aria-pressed="false" '
+        parts.append(f'<g class="flow-node{kind if node["children"] else ""}" tabindex="0" '
                      f'data-node="n{i}"{parent}{opened} aria-label="{escape(node["path"])}">'
                      f'<path class="mind-shape" transform="translate({x:g} {y:g})" d="{shape(w, h, node["children"])}"/>'
                      f'<rect class="mind-box" x="{x:g}" y="{y:g}" width="{w}" height="{h}"/>'

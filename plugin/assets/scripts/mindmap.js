@@ -96,7 +96,7 @@
     el.classList.toggle('linked',linked)
     el.classList.toggle('dim',Boolean(active) && !linked)
    }
-   // Siblings share the line from their parent, so the selected one has to be drawn last.
+   // Siblings share the line from their parent, so the highlighted one has to be drawn last.
    const order=[...edges.filter(edge=>!edge.el.matches('.linked')),...edges.filter(edge=>edge.el.matches('.linked'))]
    if(order.some((edge,i)=>lines.children[i]!==edge.el))lines.append(...order.map(edge=>edge.el))
   }
@@ -125,12 +125,8 @@
   function update(anchor,action){
    const before=anchor?.getBoundingClientRect()
    action()
-   const pressed=nodes.get(graph.querySelector('.flow-node[aria-pressed=true]')?.dataset.node)
-   let holder=pressed
-   while(holder && !visible(holder))holder=holder.parent
    draw()
-   if(holder!==pressed)selectFlowNode(holder.el,graph)
-   else highlightFlow(graph)
+   highlightFlow(graph,graph.querySelector('.flow-node:not(.folded):hover') || graph.querySelector('.flow-node:not(.folded):focus-visible'))
    mark()
    center()
    refit()
@@ -157,13 +153,12 @@
    if(!node.count || node.closed===closed)return
    update(node.el,()=>node.closed=closed)
   }
-  // The first press selects a topic. Pressing a selected or closed branch opens or closes it.
+  // Pressing opens or closes a branch. Unlike other diagrams, it never pins the highlight.
   function press(event){
    const node=nodes.get(event.target.closest('.flow-node')?.dataset.node)
-   if(!node?.count || !node.closed && node.el.getAttribute('aria-pressed')!=='true')return
+   if(!node)return
    event.preventDefault()
    event.stopPropagation()
-   if(node.el.getAttribute('aria-pressed')!=='true')selectFlowNode(node.el,graph)
    toggle(node)
   }
   graph.addEventListener('click',press,true)
@@ -178,7 +173,6 @@
    for(const event of ['pointerenter','pointerleave','focus','blur'])el.addEventListener(event,mark)
   }
   for(const event of ['click','keydown'])viewer.addEventListener(event,mark)
-  new MutationObserver(mark).observe(graph,{subtree:true,attributes:true,attributeFilter:['aria-pressed']})
 
   graph.addEventListener('shiryo-find',event=>{
    const saved=branches.filter(node=>node.closed)
