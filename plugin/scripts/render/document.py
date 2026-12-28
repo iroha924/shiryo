@@ -187,7 +187,7 @@ def diagrams(doc, generator, identifier=None):
     if "mindmap" in doc:
         data = doc["mindmap"]
         content = mindmap(data)
-        parts.append(figure(12, data["title"], "名前を押すと根元からの経路と配下を強調。右の三角で枝を開閉、数字は隠れた項目数",
+        parts.append(figure(12, data["title"], "名前を押すと根元からの経路と配下を強調。右下が角の項目はもう一度押すと閉じ、数字は隠れた項目数",
                             content, data["description"]))
     if generator in VIEWERS:
         if identifier:

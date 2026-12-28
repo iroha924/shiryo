@@ -1,26 +1,24 @@
 .viewer .mind text{font-size:13px;font-weight:400;text-anchor:start;stroke:none;fill:var(--ink)}
-.viewer .mind .flow-node rect{rx:2px;fill:var(--surface,#fff);stroke:color-mix(in srgb,var(--muted) 70%,var(--surface,#fff));stroke-width:1}
-.viewer .mind .mind-root rect{fill:color-mix(in srgb,var(--ink) 11%,var(--surface,#fff))}
-.viewer .mind .mind-root text{font-weight:700}
-.viewer .mind .flow-edge>.route{marker-end:none;stroke-width:1;stroke-linejoin:miter;shape-rendering:crispEdges}
-.mind .folded{display:none}
-.mind .mind-toggle rect{rx:2px;fill:var(--surface,#fff);stroke:color-mix(in srgb,var(--muted) 70%,var(--surface,#fff));stroke-width:1}
-.mind .mind-toggle path{fill:var(--muted);stroke:none}
-.viewer .mind .mind-toggle text{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
-.mind .mind-toggle[aria-expanded=true] .mind-shut,.mind .mind-toggle[aria-expanded=false] .mind-open{display:none}
+.viewer .mind .flow-node .mind-box{fill:none;stroke:none;pointer-events:all}
+.viewer .mind .mind-shape{fill:var(--surface,#fff);stroke:color-mix(in srgb,var(--muted) 45%,var(--surface,#fff));stroke-width:1.2;stroke-linejoin:round}
+.viewer .mind .mind-branch .mind-shape{fill:color-mix(in srgb,var(--ink) 7%,var(--surface,#fff))}
+.viewer .mind .mind-root .mind-shape{fill:var(--ink);stroke:var(--ink)}
+.viewer .mind .mind-root text{font-weight:700;fill:var(--surface,#fff)}
+.viewer .mind .mind-count{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;fill:var(--rust)}
+.mind [aria-expanded=true]>.mind-count,.mind .folded{display:none}
+.viewer .mind .flow-edge>.route{marker-end:none;stroke-width:1.4;stroke-linecap:round;stroke:color-mix(in srgb,var(--muted) 60%,var(--surface,#fff))}
 .mind-actions{display:none}
 @media screen{
- .mind .mind-toggle{cursor:pointer;outline:none}
  .viewer .mind .flow-edge.dim{opacity:1}
- .viewer .mind .flow-edge.dim>.route{stroke:color-mix(in srgb,var(--ink) 18%,var(--wash,#fff))}
- .mind .mind-toggle.dim{opacity:.25}
- .mind .mind-toggle:is(:hover,:focus-visible) rect{stroke:var(--rust);stroke-width:1.8}
- .mind .mind-toggle:is(:hover,:focus-visible) path{fill:var(--rust)}
- #report .viewer .mind .flow-node:is(.active,:focus-visible) rect{stroke:var(--rust);stroke-width:2}
- #report .viewer .mind .flow-edge.linked>.route{marker-end:none;stroke-width:2}
+ .viewer .mind .flow-edge.dim>.route{stroke:color-mix(in srgb,var(--ink) 14%,var(--wash,#fff))}
+ .mind .mind-shape{transition:fill .16s ease,stroke .16s ease}
+ #report .viewer .mind .flow-node{outline:none}
+ #report .viewer .mind .flow-node:hover .mind-shape{stroke:var(--rust)}
+ #report .viewer .mind .flow-node:is(.active,:focus-visible) .mind-shape{stroke:var(--rust);stroke-width:2}
+ #report .viewer .mind .flow-node.active:not(.mind-root) .mind-shape{fill:color-mix(in srgb,var(--rust) 12%,var(--surface,#fff))}
+ #report .viewer .mind .flow-edge.linked>.route{marker-end:none;stroke:var(--rust);stroke-width:2}
  .mind-actions{display:flex;gap:6px;margin:0 0 8px}
- .mind-actions button{padding:3px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;font-weight:400;line-height:1.6;color:var(--ink);background:var(--surface,#fff)}
+ .mind-actions button{padding:3px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:400;line-height:1.6;color:var(--ink);background:var(--surface,#fff)}
  .mind-actions button:hover:not(:disabled){color:var(--rust);border-color:currentColor}
  .mind-actions button:disabled{opacity:.45}
 }
-@media print{.mind .mind-toggle{display:none}}

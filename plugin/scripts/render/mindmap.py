@@ -9,8 +9,8 @@ FOLD = 20
 LINE = 17
 GAP = 6
 SPLIT = 12
-COLUMN = 60
-TRUNK = 16
+COLUMN = 72
+RADIUS = 14
 DEPTH = 5
 LIMIT = 60
 
@@ -95,8 +95,8 @@ def arrange(data):
     nodes = check(data)
     for node in nodes:
         node["lines"] = split(node["name"])
-        node["w"] = round(max(44, max(map(units, node["lines"]))*13*1.03+22))
-        node["h"] = LINE*len(node["lines"])+6
+        node["w"] = round(max(44, max(map(units, node["lines"]))*13*1.03+26))
+        node["h"] = LINE*len(node["lines"])+8
     x, columns = 1, []
     for depth in range(max(node["depth"] for node in nodes)+1):
         columns.append(x)
@@ -114,7 +114,16 @@ def arrange(data):
 def link(parent, child):
     x, y = parent["x"]+parent["w"], parent["y"]+parent["h"]/2
     z, w = child["x"], child["y"]+child["h"]/2
-    return f"M{x:g} {y:g}H{z-TRUNK:g}V{w:g}H{z:g}"
+    middle = (x+z)/2
+    return f"M{x:g} {y:g}C{middle:g} {y:g} {middle:g} {w:g} {z:g} {w:g}"
+
+
+def shape(w, h, branch):
+    """A rounded outline. Topics with something below them keep a square bottom right corner."""
+    r = min(RADIUS, h/2)
+    turn = f"A{r:g} {r:g} 0 0 1 "
+    corner = f"V{h:g}" if branch else f"V{h-r:g}{turn}{w-r:g} {h:g}"
+    return f"M{r:g} 0H{w-r:g}{turn}{w:g} {r:g}{corner}H{r:g}{turn}0 {h-r:g}V{r:g}{turn}{r:g} 0Z"
 
 
 def mindmap(data):
@@ -128,20 +137,17 @@ def mindmap(data):
     parts.append("</g>")
     for i, node in enumerate(nodes):
         x, y, w, h = (node[key] for key in "xywh")
-        spans = "".join(f'<tspan x="{x+11:g}" dy="{LINE if n else 0}">{escape(line)}</tspan>'
+        spans = "".join(f'<tspan x="{x+13:g}" dy="{LINE if n else 0}">{escape(line)}</tspan>'
                         for n, line in enumerate(node["lines"]))
         parent = "" if node["parent"] is None else f' data-parent="n{node["parent"]}"'
-        parts.append(f'<g class="flow-node{"" if parent else " mind-root"}" tabindex="0" role="button" aria-pressed="false" '
-                     f'data-node="n{i}"{parent} aria-label="{escape(node["path"])}">'
-                     f'<rect x="{x:g}" y="{y:g}" width="{w}" height="{h}"/>'
-                     f'<text class="mind-label" x="{x+11:g}" y="{y+16:g}">{spans}</text></g>')
-    for i, node in enumerate(nodes[1:], 1):
-        if node["children"]:
-            digits = len(str(node["hidden"]))
-            parts.append(f'<g class="mind-toggle" data-owner="n{i}" tabindex="0" role="button" aria-expanded="true" '
-                         f'aria-label="{escape(node["path"])} の下の{node["hidden"]}項目" '
-                         f'transform="translate({node["x"]+node["w"]+5:g} {node["y"]+node["h"]/2:g})">'
-                         f'<rect class="mind-open" x="0" y="-7" width="14" height="14"/><path class="mind-open" d="M3.5 -2h7l-3.5 4.5Z"/>'
-                         f'<rect class="mind-shut" x="0" y="-8" width="{20+7*digits}" height="16"/><path class="mind-shut" d="M5 -3.5v7l4.5 -3.5Z"/>'
-                         f'<text class="mind-shut" x="13" y="4">{node["hidden"]}</text></g>')
+        count = opened = ""
+        if node["children"] and parent:
+            opened = f' aria-expanded="true" aria-description="下に{node["hidden"]}項目"'
+            count = f'<text class="mind-count" x="{x+w-6:g}" y="{y+h/2+4:g}">{node["hidden"]}</text>'
+        kind = " mind-branch" if parent else " mind-root"
+        parts.append(f'<g class="flow-node{kind if node["children"] else ""}" tabindex="0" role="button" aria-pressed="false" '
+                     f'data-node="n{i}"{parent}{opened} aria-label="{escape(node["path"])}">'
+                     f'<path class="mind-shape" transform="translate({x:g} {y:g})" d="{shape(w, h, node["children"])}"/>'
+                     f'<rect class="mind-box" x="{x:g}" y="{y:g}" width="{w}" height="{h}"/>'
+                     f'<text class="mind-label" x="{x+13:g}" y="{y+17:g}">{spans}</text>{count}</g>')
     return '<div class="diagram scroll">'+"".join(parts)+'</svg></div>'

@@ -1,4 +1,4 @@
-    if(el.closest('.mind-toggle'))continue
+    if(el.closest('.mind-count'))continue
     if(el.closest('.mind-label')){
      const label=el.closest('.mind-label')
      if(processed.has(label))continue

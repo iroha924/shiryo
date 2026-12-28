@@ -353,7 +353,7 @@ async function measure(window) {
       if (scope.querySelector('.flow-node.active')) failures.push('flow reset')
     }
     for (const text of panel.querySelectorAll('svg text')) {
-      if (text.closest('.mind-toggle[aria-expanded=true]')) continue
+      if (text.closest('[aria-expanded=true]>.mind-count')) continue
       const box = text.getBoundingClientRect()
       const svg = text.ownerSVGElement.getBoundingClientRect()
       if (box.left < svg.left-1 || box.right > svg.right+1 || box.bottom > svg.bottom+1 || box.top < svg.top-1) {

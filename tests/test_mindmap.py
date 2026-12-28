@@ -48,9 +48,8 @@ class MindmapTests(unittest.TestCase):
         self.assertEqual(re.findall(r'data-from="(\w+)" data-to="(\w+)"', first)[:4],
                          [("n0", "n1"), ("n1", "n2"), ("n2", "n3"), ("n2", "n4")])
         # Every branch except the root can be closed, and states how much it would hide.
-        self.assertEqual(re.findall(r'class="mind-toggle" data-owner="(\w+)" [^>]*aria-label="([^"]+)"', first), [
-            ("n1", "検索基盤の移行 / 社内 の下の4項目"), ("n2", "検索基盤の移行 / 社内 / 認証 の下の2項目"),
-            ("n6", "検索基盤の移行 / 社外 の下の5項目"), ("n7", "検索基盤の移行 / 社外 / 認証 の下の3項目")])
+        self.assertEqual(re.findall(r'data-node="(\w+)"[^>]* aria-expanded="true" aria-description="([^"]+)"', first), [
+            ("n1", "下に4項目"), ("n2", "下に2項目"), ("n6", "下に5項目"), ("n7", "下に3項目")])
 
     def test_invalid(self):
         def node(*path, **values):

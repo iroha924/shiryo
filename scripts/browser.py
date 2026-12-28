@@ -824,21 +824,30 @@ def check_mindmap(page):
 
     require(everything == paths(MINDMAP["root"]), f"mindmap items {everything}")
     inside, outside = f"{root} / 社内利用 / 認証", f"{root} / 社外公開 / 認証"
-    toggle = lambda path: viewer.locator(f'.mind-toggle[aria-label^="{path} の下"]')
+    toggle = lambda path: viewer.locator(f'.flow-node[aria-label="{path}"]')
+    toggle(inside).click()
+    require(state() == first and toggle(inside).get_attribute("aria-pressed") == "true", "mindmap first press selects")
     toggle(inside).click()
     require(names() == [name for name in everything if not name.startswith(inside+" / ")], "mindmap closes one branch")
     require(toggle(inside).get_attribute("aria-expanded") == "false" and
             toggle(outside).get_attribute("aria-expanded") == "true", "mindmap same name")
-    require(toggle(inside).locator("text").text_content() == "2" and state()["height"] < first["height"], "mindmap closed count")
+    require(toggle(inside).locator(".mind-count").inner_html() == "2" and toggle(inside).locator(".mind-count").is_visible() and state()["height"] < first["height"], "mindmap closed count")
     toggle(inside).press("Enter")
     require(state() == first, "mindmap reopens")
+    toggle(inside).press("Enter")
+    page.keyboard.press("Escape")
+    toggle(inside).click()
+    require(state() == first and toggle(inside).get_attribute("aria-pressed") == "true", "mindmap closed branch opens at once")
+    toggle(root).click()
+    toggle(root).click()
+    require(state() == first and toggle(root).get_attribute("aria-expanded") is None, "mindmap root stays open")
 
     # A selection inside a closed branch moves to that branch.
     leaf = viewer.locator(f'.flow-node[aria-label="{inside} / SSO に統一"]')
     leaf.click()
     require(viewer.locator('.flow-edge.linked').count() == 3, "mindmap path")
     before = toggle(inside).bounding_box()["y"]
-    toggle(inside).click()
+    toggle(inside).press("ArrowLeft")
     require(abs(toggle(inside).bounding_box()["y"]-before) < 3, "mindmap keeps its place")
     pressed = viewer.locator('.flow-node[aria-pressed=true]')
     require(pressed.count() == 1 and pressed.get_attribute("aria-label") == inside, "mindmap selection moves")
@@ -895,7 +904,7 @@ def check_mindmap(page):
     # Printing always shows every item, then returns to the same screen.
     page.emulate_media(media="print")
     settle(first, "mindmap print")
-    require(viewer.locator('.mind-actions').is_hidden() and viewer.locator('.mind-toggle').first.is_hidden(), "mindmap print controls")
+    require(viewer.locator('.mind-actions').is_hidden() and not viewer.locator('.mind-count').evaluate_all("counts => counts.some(count => count.getClientRects().length)"), "mindmap print controls")
     page.emulate_media(media="screen")
     settle(closed, "mindmap print restore")
     button("すべて開く").click()
@@ -908,23 +917,25 @@ def check_mindmap(page):
         for (const graph of document.querySelectorAll('.flow.mind')) {
             const boxes = [...graph.querySelectorAll('.flow-node')].map(node => [node, node.querySelector('rect').getBBox()])
             for (const [node, box] of boxes) {
-                const text = node.querySelector('text').getBBox()
+                const text = node.querySelector('.mind-label').getBBox()
+                const shape = node.querySelector('.mind-shape'), corner = new DOMPoint(box.width-1, box.height-1)
+                if (shape.isPointInFill(corner) !== Boolean(node.dataset.node === 'n0' || node.matches('.mind-branch')))
+                    failures.push('corner ' + node.getAttribute('aria-label'))
                 if (text.x < box.x+4 || text.x+text.width > box.x+box.width-4 || text.y < box.y || text.y+text.height > box.y+box.height)
                     failures.push('text ' + node.getAttribute('aria-label'))
-            }
-            for (const toggle of graph.querySelectorAll('.mind-toggle')) {
-                const matrix = toggle.transform.baseVal[0].matrix
-                for (const mark of toggle.querySelectorAll('rect')) {
-                    const x = matrix.e, y = matrix.f + Number(mark.getAttribute('y'))
-                    const w = Number(mark.getAttribute('width')), h = Number(mark.getAttribute('height'))
-                    if (boxes.some(([, b]) => x < b.x+b.width && b.x < x+w && y < b.y+b.height && b.y < y+h))
-                        failures.push('toggle ' + toggle.getAttribute('aria-label'))
-                }
             }
         }
         return failures
     }""")
     require(not failures, f"mindmap overlaps {failures[:3]}")
+    other.get_by_role("button", name="最上位だけ表示").click()
+    failures = other.evaluate("""el => [...el.querySelectorAll('.mind-branch:not(.folded)')].filter(node => {
+        const box = node.querySelector('rect').getBBox(), count = node.querySelector('.mind-count').getBBox()
+        const label = node.querySelector('.mind-label').getBBox()
+        return count.x < label.x+label.width+2 || count.x+count.width > box.x+box.width-4
+    }).map(node => node.getAttribute('aria-label'))""")
+    require(not failures, f"mindmap count overlaps {failures}")
+    other.get_by_role("button", name="すべて開く").click()
 
 
 def check_system_print(page):
@@ -1068,6 +1079,9 @@ def check_steady_toggle(page, viewer):
         control.evaluate("el => el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'})")
         # Leave room to scroll, since a page cannot move past its own ends.
         page.evaluate("() => scrollTo(0, Math.min(scrollY, document.documentElement.scrollHeight-innerHeight-150))")
+        control.dispatch_event("click")
+        if control.get_attribute("aria-expanded") == "false":
+            control.dispatch_event("click")
         box = control.bounding_box()
         x, y = box["x"]+min(5, box["width"]/2), box["y"]+box["height"]/2
         for expected in ("false", "true"):
@@ -1078,14 +1092,15 @@ def check_steady_toggle(page, viewer):
         require(viewer.evaluate(MAP_STATE) == first, "mindmap steady state")
 
     for i in (3, 5):
-        twice(viewer.locator('.mind-toggle').nth(i))
+        twice(viewer.locator('.mind-branch').nth(i))
     centered = "el => { const a = el.querySelector('.mind').getBoundingClientRect(), b = el.querySelector('.diagram').getBoundingClientRect(); return Math.abs(a.left+a.right-b.left-b.right) }"
-    viewer.locator('.mind-toggle').nth(4).click()
+    viewer.locator('.mind-branch').nth(4).click(click_count=2)
+    require(viewer.locator('.folded').count(), "mindmap double click closes")
     viewer.get_by_role("button", name="すべて開く").click()
     require(viewer.evaluate(centered) < 3, "mindmap centered again")
     for _ in range(8):
         viewer.get_by_role("button", name="拡大").click()
-    twice(viewer.locator('.mind-toggle').nth(4))
+    twice(viewer.locator('.mind-branch').nth(4))
     viewer.get_by_role("button", name="全体を表示").click()
     require(viewer.evaluate(centered) < 3, "mindmap overview position")
 
@@ -1167,9 +1182,9 @@ def check_full_screen(browser, folder):
         page.goto(path.as_uri() + "#diagrams/item/map-scope/dark")
         page.reload()
         require(viewer.get_attribute("data-diagram") == "map-scope" and not viewer.locator('.folded').count(), "mindmap full screen")
-        viewer.locator('.mind-toggle').first.click()
+        viewer.locator('.mind-branch').first.click(click_count=2)
         require(viewer.locator('.flow-node.folded').count() == 7, "mindmap full screen close")
-        toggle = viewer.locator('.mind-toggle').first
+        toggle = viewer.locator('.mind-branch').first
         box = toggle.bounding_box()
         page.mouse.click(box["x"]+6, box["y"]+box["height"]/2)
         require(toggle.get_attribute("aria-expanded") == "true", "mindmap full screen reopen")

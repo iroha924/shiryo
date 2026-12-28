@@ -1,7 +1,7 @@
 
 
 ;(()=>{
- const GAP=6,SPLIT=12,TRUNK=16
+ const GAP=6,SPLIT=12,RADIUS=14
  for(const graph of report.querySelectorAll('.flow.mind')){
   const viewer=graph.closest('.viewer')
   const frame=graph.closest('.diagram')
@@ -9,14 +9,13 @@
   for(const el of graph.querySelectorAll('.flow-node')){
    const rect=el.querySelector('rect')
    const [x,w,h]=['x','width','height'].map(name=>Number(rect.getAttribute(name)))
-   nodes.set(el.dataset.node,{el,rect,text:el.querySelector('text'),x,w,h,parent:nodes.get(el.dataset.parent),children:[],closed:false})
+   nodes.set(el.dataset.node,{el,rect,shape:el.querySelector('.mind-shape'),text:el.querySelector('.mind-label'),count:el.querySelector('.mind-count'),x,w,h,parent:nodes.get(el.dataset.parent),children:[],closed:false})
   }
   for(const node of nodes.values())node.parent?.children.push(node)
-  for(const el of graph.querySelectorAll('.mind-toggle'))nodes.get(el.dataset.owner).toggle=el
   const edges=[...graph.querySelectorAll('.flow-edge')].map(el=>
    ({el,path:el.querySelector('.route'),from:nodes.get(el.dataset.from),to:nodes.get(el.dataset.to)}))
   const lines=graph.querySelector('.mind-lines')
-  const branches=[...nodes.values()].filter(node=>node.toggle)
+  const branches=[...nodes.values()].filter(node=>node.count)
   const root=nodes.values().next().value
   const visible=node=>!node.parent || !node.parent.closed && visible(node.parent)
   const open=node=>node.closed?[]:node.children
@@ -44,21 +43,30 @@
    return Math.max(bottom,node.y+node.h)
   }
   function link(a,b){
-   return `M${a.x+a.w} ${a.y+a.h/2}H${b.x-TRUNK}V${b.y+b.h/2}H${b.x}`
+   const x=a.x+a.w,y=a.y+a.h/2,z=b.x,w=b.y+b.h/2,middle=(x+z)/2
+   return `M${x} ${y}C${middle} ${y} ${middle} ${w} ${z} ${w}`
+  }
+  // A closed branch grows to the right to hold the number of hidden topics.
+  function outline(node){
+   const w=node.w+(node.closed?3+7*node.count.textContent.length:0),h=node.h
+   const r=Math.min(RADIUS,h/2),turn=`A${r} ${r} 0 0 1 `
+   node.rect.setAttribute('width',w)
+   node.shape.setAttribute('d',`M${r} 0H${w-r}${turn}${w} ${r}V${h}H${r}${turn}0 ${h-r}V${r}${turn}${r} 0Z`)
   }
   function draw(){
    graph.viewBox.baseVal.height=place(root,1)+1
    for(const node of nodes.values()){
     const shown=visible(node)
     node.el.classList.toggle('folded',!shown)
-    if(node.toggle){
-     node.toggle.classList.toggle('folded',!shown)
-     node.toggle.setAttribute('aria-expanded',String(!node.closed))
-     node.toggle.setAttribute('transform',`translate(${node.x+node.w+5} ${node.y+node.h/2})`)
+    if(node.count){
+     node.el.setAttribute('aria-expanded',String(!node.closed))
+     outline(node)
     }
     if(shown){
      node.rect.setAttribute('y',node.y)
-     node.text.setAttribute('y',node.y+16)
+     node.shape.setAttribute('transform',`translate(${node.x} ${node.y})`)
+     node.text.setAttribute('y',node.y+17)
+     node.count?.setAttribute('y',node.y+node.h/2+4)
     }
    }
    for(const edge of edges){
@@ -82,7 +90,6 @@
    }
    for(const node of nodes.values()){
     node.el.classList.toggle('dim',Boolean(active) && !near.has(node))
-    node.toggle?.classList.toggle('dim',Boolean(active) && !near.has(node))
    }
    for(const {el,from,to} of edges){
     const linked=near.has(from) && near.has(to)
@@ -100,7 +107,7 @@
    settling=false
   }
   const center=()=>graph.style.margin=''
-  // Keep the control under the pointer while the drawing changes size.
+  // Keep the branch under the pointer while the drawing changes size.
   function hold(anchor,before){
    const now=anchor.getBoundingClientRect(),box=graph.getBoundingClientRect()
    const dx=before.left-now.left,dy=before.top+before.height/2-now.top-now.height/2
@@ -147,27 +154,26 @@
   if(branches.length)frame.before(actions)
 
   function toggle(node,closed=!node.closed){
-   if(!node.toggle || node.closed===closed)return
-   update(node.toggle,()=>node.closed=closed)
+   if(!node.count || node.closed===closed)return
+   update(node.el,()=>node.closed=closed)
   }
-  for(const node of branches){
-   node.toggle.addEventListener('click',event=>{
-    event.stopPropagation()
-    toggle(node)
-   })
-   node.toggle.addEventListener('keydown',event=>{
-    if(event.key==='Enter' || event.key===' '){
-     event.preventDefault()
-     toggle(node)
-    }
-   })
+  // The first press selects a topic. Pressing a selected or closed branch opens or closes it.
+  function press(event){
+   const node=nodes.get(event.target.closest('.flow-node')?.dataset.node)
+   if(!node?.count || !node.closed && node.el.getAttribute('aria-pressed')!=='true')return
+   event.preventDefault()
+   event.stopPropagation()
+   if(node.el.getAttribute('aria-pressed')!=='true')selectFlowNode(node.el,graph)
+   toggle(node)
   }
+  graph.addEventListener('click',press,true)
   graph.addEventListener('keydown',event=>{
-   const el=event.target.closest('.flow-node,.mind-toggle')
+   if(event.key==='Enter' || event.key===' ')press(event)
+   const el=event.target.closest('.flow-node')
    if(!el || !['ArrowLeft','ArrowRight'].includes(event.key))return
    event.preventDefault()
-   toggle(nodes.get(el.dataset.node || el.dataset.owner),event.key==='ArrowLeft')
-  })
+   toggle(nodes.get(el.dataset.node),event.key==='ArrowLeft')
+  },true)
   for(const {el} of nodes.values()){
    for(const event of ['pointerenter','pointerleave','focus','blur'])el.addEventListener(event,mark)
   }
