@@ -91,8 +91,8 @@ class GanttTests(unittest.TestCase):
 
         cases = [
             (task(1, end="2027-01-10"), r"task 2 \(DB 設計\) ends 2027-01-10 before it starts 2027-01-19"),
-            (task(0, after=["api"]), "dependency cycle: 要件の確定 → DB 設計 → API の実装 → 要件の確定"),
-            (task(0, after=["spec"]), "dependency cycle: 要件の確定 → 要件の確定"),
+            (task(0, after=["api"]), "dependency cycle: 1 要件の確定 → 2 DB 設計 → 3 API の実装 → 1 要件の確定"),
+            (task(0, after=["spec"]), "dependency cycle: 1 要件の確定 → 1 要件の確定"),
             (task(1, after=["design"]), r"task 2 \(DB 設計\) after: unknown task design"),
             (task(1, after=["spec", "spec"]), r"task 2 \(DB 設計\) after: duplicate"),
             (task(1, after=[["spec"]]), r"task 2 \(DB 設計\) after"),
@@ -109,6 +109,8 @@ class GanttTests(unittest.TestCase):
             (task(1, owner="x"), "owner"),
             (task(3, group="設計"), "group 設計 is split"),
             (lambda data: data["tasks"][0].pop("group"), "group"),
+            (task(4, group=None), "text"),
+            (lambda data: [item.update(group=None) for item in data["tasks"]], "text"),
             (lambda data: data.update(as_of="today"), "as_of: invalid date today"),
             (lambda data: data.update(as_of="2030-01-01"), "731 days"),
             (lambda data: data.update(tasks=[]), "1..30"),

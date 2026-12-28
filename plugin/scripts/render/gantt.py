@@ -32,7 +32,8 @@ def check_cycle(tasks):
                 done.add(key)
             elif key in trail:
                 loop = trail[trail.index(key):]+[key]
-                names = [tasks[k]["name"] for k in reversed(loop)]
+                order = list(tasks)
+                names = [f"{order.index(k)+1} {tasks[k]['name']}" for k in reversed(loop)]
                 raise ValueError("dependency cycle: "+" → ".join(names))
             elif key not in done:
                 trail.append(key)
@@ -62,7 +63,7 @@ def check(data):
             require(not task["milestone"] or start == end, f"{place} milestone must start and end on the same day")
         require(("group" in task) == ("group" in data["tasks"][0]), "set group on every task or on none")
         group = task.get("group")
-        if group is not None:
+        if "group" in task:
             text(group, 24)
             require(group not in groups[:-1], f"group {group} is split; keep its tasks together")
             if group not in groups:
@@ -191,7 +192,7 @@ def arrange(data):
         width = max(units(title)*11, *(units(cell[key])*size*1.04+indent for cell in cells))
         columns[key] = dict(title=title, x=x+width if right else x, right=right)
         x += width+14
-    left = round(x)
+    left = round(max(x, *(24+units(task.get("group", ""))*12*1.04 for task in tasks)))
     width = max(left+440, 960)
     scale = (width-left-2*PAD)/((last-first).days+1)
 

@@ -275,6 +275,9 @@ def samples(folder):
                 {"diagram": dict(id="gantt-all", gantt=dense_gantt())},
                 {"diagram": dict(id="gantt-one", gantt=dict(title="単独", description="1日だけの計画。", tasks=[
                     dict(id="only", name="障害訓練", start="2027-01-12", end="2027-01-12")]))},
+                {"diagram": dict(id="gantt-wide", gantt=dict(title="長い工程名", description="表より長い工程名。", tasks=[
+                    dict(id="first", name="調査", group="長"*24, start="2027-01-12", end="2027-01-13"),
+                    dict(id="second", name="設計", group="長"*24, start="2027-01-14", end="2027-01-15")]))},
             ]}
         if key == "preview-g03":
             path = folder / "sample.png"
@@ -716,6 +719,20 @@ def check_gantt(page):
                 }
             }""")
             require(shown == dict(near=sorted(near), lines=True, row=True), f"gantt {mode} task {i+1}: {shown}")
+        colors = frame.evaluate("""() => {
+            const probe = document.createElement('i')
+            document.querySelector('.viewer').append(probe)
+            const failures = []
+            for (const [name, color] of [['state', '--rust'], ['no', '--muted']]) {
+                probe.style.color = 'var(' + color + ')'
+                const expected = getComputedStyle(probe).color
+                for (const text of document.querySelectorAll('.gantt-' + name))
+                    if (getComputedStyle(text).fill !== expected) failures.push(name + ' ' + text.textContent)
+            }
+            probe.remove()
+            return failures
+        }""")
+        require(not colors, f"gantt {mode} colors: {colors}")
     require(not frame.locator('[data-diagram=gantt-all] :is(.linked,.active)').count(), "gantt isolation")
     nodes.nth(3).press("Enter")
     require(nodes.nth(3).get_attribute("aria-pressed") == "true", "gantt keyboard")
@@ -743,6 +760,8 @@ def check_gantt(page):
             for (const tick of graph.querySelectorAll('.gantt-tick')) (lines[tick.getAttribute('y')] ??= []).push(tick.getBBox())
             for (const ticks of Object.values(lines))
                 if (ticks.some((box, i) => i && box.x < ticks[i-1].x + ticks[i-1].width + 1)) throw Error('gantt ticks overlap')
+            for (const group of graph.querySelectorAll('.gantt-group'))
+                if (group.getBBox().x + group.getBBox().width > edge) throw Error('gantt group width')
             if (!graph.querySelector('.gantt-tick')) throw Error('gantt ticks')
         }
     }""")
@@ -938,6 +957,27 @@ def check_full_screen(browser, folder):
         size = viewer.locator('.gantt-name').first.evaluate(
             "el => parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a")
         require(size > 14, f"gantt full screen text {size}")
+        for _ in range(4):
+            viewer.get_by_role("button", name="拡大").click()
+        for pinned in (3, None):
+            if pinned is None:
+                page.keyboard.press("Escape")
+            box = frame.bounding_box()
+            x, y = box["x"]+box["width"]*.7, box["y"]+box["height"]*.5
+            require(frame.evaluate("(el, [x, y]) => document.elementFromPoint(x, y).matches('.gantt-row,.gantt-bar,.gantt-done')", [x, y]),
+                    "gantt drag start")
+            before = frame.evaluate("el => el.scrollLeft")
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x-120, y, steps=6)
+            page.mouse.up()
+            moved = frame.evaluate("el => el.scrollLeft")-before
+            require(moved > 100, f"gantt drag {moved}")
+            pressed = viewer.locator('.flow-node').evaluate_all(
+                "nodes => nodes.flatMap((node, i) => node.matches('[aria-pressed=true]') ? [i] : [])")
+            require(pressed == ([] if pinned is None else [pinned]), f"gantt selection after drag {pressed}")
+        page.mouse.click(x, y)
+        require(viewer.locator('.flow-node[aria-pressed=true]').count() == 1 and not errors, f"gantt click after drag {errors}")
     print("full screen ok")
 
 

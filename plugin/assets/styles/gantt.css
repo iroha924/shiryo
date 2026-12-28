@@ -1,3 +1,4 @@
+.gantt{user-select:none}
 .viewer .gantt text{font-size:12px;font-weight:400;text-anchor:start;stroke:none;fill:var(--ink);font-variant-numeric:tabular-nums}
 .viewer .gantt .gantt-name,.viewer .gantt .gantt-no{font-size:13px}
 .viewer .gantt .gantt-no{text-anchor:end;fill:var(--muted)}
@@ -21,6 +22,8 @@
 .viewer .gantt .flow-edge>.route{stroke-width:1.2}
 @media screen{
  #report .viewer .gantt .flow-node{fill:none;stroke:none}
+ #report .viewer .gantt .flow-node .gantt-state{fill:var(--rust)}
+ #report .viewer .gantt .flow-node .gantt-no{fill:var(--muted)}
  .gantt .flow-node.active .gantt-row{fill:color-mix(in srgb,var(--rust) 12%,transparent)}
  #report .viewer .gantt .flow-node:focus-visible .gantt-row{stroke:var(--rust);stroke-width:1.6}
  .viewer .gantt .flow-node:is(.active) .gantt-name{font-weight:700}

@@ -417,6 +417,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 js += viewer
                 if routed:
                     js += asset("scripts/routes.js")
+                if "gantt" in diagram_kinds:
+                    js += asset("scripts/gantt.js")
             else:
                 js += asset("legacy/viewer-1.8.js")
         else:
