@@ -166,9 +166,7 @@
   if(branches.length)frame.before(actions)
 
   function toggle(node,closed,pointer){
-   if(!node.count || node.closed===closed)return false
-   update(node.el,()=>node.closed=closed,pointer)
-   return true
+   if(node.count && node.closed!==closed)update(node.el,()=>node.closed=closed,pointer)
   }
   // Pressing opens or closes a branch. Unlike other diagrams, it never pins the highlight.
   graph.addEventListener('click',event=>{
@@ -184,11 +182,10 @@
    if(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)return
    if(!press && !['ArrowLeft','ArrowRight'].includes(event.key))return
    keyed=true
-   if(node.count && event.repeat){
-    event.preventDefault()
-    return
-   }
-   if(toggle(node,press?!node.closed:event.key==='ArrowLeft'))event.preventDefault()
+   if(!node.count)return
+   // Arrows on a branch never scroll, whatever its state, so holding one has a single meaning.
+   event.preventDefault()
+   if(!press || !event.repeat)toggle(node,press?!node.closed:event.key==='ArrowLeft')
   },true)
   addEventListener('pointermove',moved,true)
   for(const node of nodes.values()){

@@ -1214,10 +1214,19 @@ def check_mindmap_input(page, viewer, tall):
     }""", [box["x"]+box["width"]/2, box["y"]+box["height"]/2])
     expect(frame.evaluate("el => el.scrollLeft") == start, "released outside")
 
-    # The keys that follow a held arrow must not scroll the map.
-    prevented = branch.evaluate("""el => [false, true].map(repeat => !el.dispatchEvent(new KeyboardEvent('keydown',
-        {key: 'ArrowLeft', repeat, bubbles: true, cancelable: true})))""")
-    expect(prevented == [True, True] and expanded(branch) == "false", f"held arrow {prevented}")
+    # Arrows on a branch only open and close it. Elsewhere they keep scrolling the map.
+    keys = """(el, [key, open]) => {
+        const send = (key, repeat) => !el.dispatchEvent(new KeyboardEvent('keydown', {key, repeat, bubbles: true, cancelable: true}))
+        if (el.getAttribute('aria-expanded') === String(!open)) send(open ? 'ArrowRight' : 'ArrowLeft', false)
+        return [send(key, false), send(key, true), send(key, true), el.getAttribute('aria-expanded')]
+    }"""
+    for key, result in (("ArrowLeft", "false"), ("ArrowRight", "true")):
+        for opened in (True, False):
+            got = branch.evaluate(keys, [key, opened])
+            expect(got == [True, True, True, result], f"held {key} open={opened} {got}")
+        for topic in (viewer.locator('.mind-root'), leaf):
+            got = topic.evaluate(keys, [key, True])
+            expect(got == [False, False, False, None], f"held {key} without branch {got}")
     viewer.get_by_role("button", name="全体を表示").click()
     reset()
     expect(viewer.evaluate(MAP_STATE) == first, "input restores the map")
