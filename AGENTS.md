@@ -2,7 +2,8 @@
 
 このフォルダが Git のルートです。配布するのは `plugin/` と両ホストのカタログです。旧 `marketplace/` やインストール済みのキャッシュは編集しません。
 
-- 「次に進めて」なら `tasks.md` の先頭から着手します。作業前に現在のブランチ、差分、依頼の範囲を確認し、未コミットの変更を保ちます。
+- 「再開して」「次に進めて」なら、まず shiryo-dev に従って Git の状態、[設計方針](ROADMAP.md#全版で守ること)、[引き継ぎ](tasks.md#handoff)、対象の判断記録と実装を読みます。スキルが起動しないときは `.claude/skills/shiryo-dev/SKILL.md` を開きます。未コミットの変更は保ちます。
+- 配布前の機能が作業ブランチにだけある場合があります。起点と対象 ID を照合し、読者の目的、変更案、未決事項、検証方法を説明します。再開の依頼だけで新機能の実装には入りません。承認済みの範囲は再確認せず、範囲が変わる場合は実装前に承認を得ます。
 - 開発は shiryo-dev、検査は shiryo-check、環境の診断は shiryo-doctor を使います。明示的な配布依頼に限り shiryo-release を使います。「リリースして」と依頼されてスキルが自動で起動しない場合は `.claude/skills/shiryo-release/SKILL.md` の手順を読みます。操作はリポジトリ直下で実行します。
 - コマンドの `python` は Python 3 です。macOS は `python3`、Windows は `py -3` でも実行できます。CI は Python 3.12 で実行します。プラグインは Python 3.9 以上に対応します。
 - 共通の処理は `scripts/dev.py` に置きます。開発用スキルの本文は両ホストでそろえ、`python scripts/dev.py inventory` で検査します。
