@@ -1,0 +1,26 @@
+.confusion fieldset{display:flex;gap:.5rem;flex-wrap:wrap;border:0;margin:0;padding:0}
+.confusion legend{float:left;padding:.55rem .7rem .55rem 0;color:var(--muted)}
+.confusion label{display:inline-flex;align-items:center;gap:.5em;cursor:pointer;border:1px solid var(--line);padding:.45rem 1rem;border-radius:2rem}
+.confusion label:has(:checked){border-color:var(--c1);font-weight:700}
+.confusion input{accent-color:var(--c1);margin:0}
+.confusion small{display:block;margin-top:1rem}
+.confusion td:not(.cm-total){background:color-mix(in srgb,var(--tone) calc(var(--frequency)*.32),transparent)}
+.confusion:has([value=rate]:checked) td:not(.cm-total){background:color-mix(in srgb,var(--tone) calc(var(--share)*.32),transparent)}
+.confusion .cm-total{font-weight:700}
+@media screen{
+ .confusion .cm-print,.confusion .cm-rate,.confusion:has([value=rate]:checked) .cm-count{display:none}
+ .confusion:has([value=rate]:checked) .cm-rate{display:inline}
+ .confusion td:has(.find-hit) span:is(.cm-count,.cm-rate){display:block}
+ .confusion td:has(.find-hit) .cm-count::after{content:"件"}
+ .confusion td{white-space:nowrap}
+ .confusion th{overflow-wrap:anywhere;max-width:16em}
+}
+@media print{
+ .confusion fieldset,.cm-split>.scroll{display:none}
+ #report .confusion{break-inside:auto}
+ .confusion table{table-layout:fixed;font-size:10pt}
+ .confusion :is(td,th){white-space:normal;overflow-wrap:anywhere;min-width:0;padding:4px}
+ .confusion tr{break-inside:avoid}
+ .confusion .cm-rate{display:block}
+ .confusion .cm-count::after{content:"件"}
+}

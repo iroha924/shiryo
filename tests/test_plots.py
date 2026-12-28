@@ -40,6 +40,34 @@ class PlotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(report(counts()), "1.8.1")
 
+    def test_confusion(self):
+        chart = dict(kind="confusion", title="判定", labels=["A&B", "C", "D"],
+                     counts=[[1, 999999999, 0], [2, 1, 0], [0, 0, 0]])
+        doc = report(chart, chart)
+        html = render(doc)
+        self.assertEqual(load_report(html), doc)
+        for token in ('data-kind="confusion"', 'A&amp;B', '&lt;0.01%', '&gt;99.99%',
+                      '66.67%', '33.33%', '—', '正解', '予測'):
+            self.assertIn(token, html)
+        with self.assertRaisesRegex(ValueError, "confusion"):
+            render(doc, "1.11.5")
+        old = render(report(counts()), "1.11.5")
+        self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
+                         "5a2524fc6e2f23d0cb66fe46d4aff8017e1a49ca4196e85d1ad7c61418385cc0")
+        self.assertEqual(load_report(old), report(counts()))
+
+    def test_confusion_limits(self):
+        chart = dict(kind="confusion", title="判定", labels=["A", "B"], counts=[[0, 0], [0, 0]])
+        render(report(chart))
+        render(report(dict(chart, labels=list("ABCDEFGHIJKL"), counts=[[10**9]*12]*12)))
+        invalid = [dict(labels=labels) for labels in (["A", "A"], ["", "B"], ["A"*25, "B"])]
+        invalid += [dict(labels=["A"], counts=[[1]]), dict(labels=list("ABCDEFGHIJKLM"), counts=[[1]*13]*13)]
+        invalid += [dict(counts=rows) for rows in ([[1, 0]], [[1, 0], [0]], [[1, 0], [1, 0, 2]])]
+        invalid += [dict(counts=[[v, 0], [0, 0]]) for v in (True, 1.0, -1, None, 10**9+1)]
+        for change in invalid:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                render(report(dict(chart, **change)))
+
     def test_histogram(self):
         chart = dict(kind="histogram", title="温度差", unit="度",
                      edges=[-0.2, -0.1, 0, 0.1, 0.2], values=[0.2, -0.1, 0.1, -0.2, -0.1])

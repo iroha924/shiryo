@@ -17,6 +17,10 @@ CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' 
 MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
+CONFUSION = dict(kind="confusion", title="問い合わせの自動分類", labels=["配送", "返品", "支払い", "その他"],
+                 counts=[[42, 3, 1, 4], [2, 24, 0, 4], [1, 1, 17, 1], [0, 0, 0, 0]])
+
+
 HISTOGRAM = dict(kind="histogram", title="受付から案内までの待ち時間", unit="分",
                  edges=[0, 5, 10, 15, 20, 25, 30],
                  values=[8, 5, 12, 4, 9, 10, 8, 30, 15, 5, 9, 13, 0, 6, 8, 11, 25, 14, 18, 2])
@@ -44,6 +48,15 @@ def samples(folder):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
         if key == "preview-g01":
+            doc["pages"]["confusion"] = {"label": "混同行列", "blocks": [
+                {"chart": CONFUSION}, {"chart": CONFUSION},
+            ]}
+            doc["pages"]["many"] = {"label": "多分類", "blocks": [
+                {"chart": CONFUSION},
+                {"chart": dict(kind="confusion", title="印刷用の境界値",
+                               labels=[f"{i:02}"+ "長"*22 for i in range(12)],
+                               counts=[[1, 999999999]+[0]*10]+[[10**9]*12 for _ in range(11)])},
+            ]}
             doc["pages"]["histogram"] = {"label": "ヒストグラム", "blocks": [
                 {"chart": HISTOGRAM},
                 {"chart": dict(kind="histogram", title="低い棒の選択", unit="点",
@@ -117,6 +130,29 @@ def check_table_resize(page):
                 Math.abs(table.offsetWidth - expected) > 1) throw Error('table resize')
         }
     }""")
+
+
+def check_confusion(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=confusion]').click()
+    frame.evaluate("""() => {
+        document.getElementById('find-open').click()
+        const input = document.querySelector('#find-box input')
+        input.value = '<0.01%'
+        input.dispatchEvent(new Event('compositionend'))
+    }""")
+    hits = frame.locator('.find-list [data-hit]')
+    require(hits.count() == 1, "duplicate confusion search")
+    hits.first.click()
+    require(frame.locator('.cm-rate.find-hit').is_visible(), "hidden confusion result")
+    page.keyboard.press("Escape")
+    controls = frame.locator('.confusion input[value=rate]')
+    frame.locator('.confusion input[value=count]').first.press("ArrowRight")
+    require(controls.first.is_checked() and not controls.nth(1).is_checked(), "confusion keyboard")
+    frame.locator('[role=tab][data-section=many]').click()
+    controls.nth(2).click()
+    require(controls.first.is_checked() and controls.nth(2).is_checked()
+            and not controls.nth(1).is_checked(), "confusion groups")
 
 
 def check_histogram(page):
@@ -269,6 +305,7 @@ def verify_browser():
                         require(screen == dict(width=w, height=h, sections=sections, failures=[]),
                                 f"{path.stem}: {screen}")
                     if path.stem.startswith("preview-g01-"):
+                        check_confusion(page)
                         check_histogram(page)
                         check_boxplot(page)
                         check_formulas(page)
@@ -283,6 +320,14 @@ def verify_browser():
                         check_print_resize(page)
                     if path.stem.startswith("preview-g01-"):
                         page.frames[1].evaluate("""() => {
+                            const parts = document.querySelectorAll('.cm-split .cm-print table')
+                            if (parts.length !== 3) throw Error('confusion print columns')
+                            for (const part of parts) {
+                                const last = part.tBodies[0].rows[11].cells[4]
+                                if (!part.offsetWidth || part.scrollWidth > part.parentElement.clientWidth + 1 ||
+                                    !last.innerText.includes('1000000000') || !last.innerText.includes('8.33%'))
+                                    throw Error('confusion print bounds')
+                            }
                             const formulas = [...document.querySelectorAll('shiryo-formula')]
                             for (const el of formulas.slice(0, 3)) {
                                 const math = el.querySelector('math')

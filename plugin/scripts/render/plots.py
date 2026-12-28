@@ -5,7 +5,7 @@ from decimal import Decimal, localcontext
 from html import escape
 
 from render.charts import ICONS, table, tip
-from core.model import array, fields, names, require, text
+from core.model import array, count, fields, names, require, text
 
 
 def number(value):
@@ -431,6 +431,61 @@ def histogram(data):
             + '<small>各区間は下限を含み、上限を含みません。最後の区間だけ上限も含みます。</small>'
             + table("度数分布", [f"区間（{unit}）", "度数（件）"], summary))
     return body, ["入力順", f"値（{unit}）", f"区間（{unit}）"], rows
+
+
+def row_percent(value, size):
+    if not size:
+        return "—"
+    hundredths = (value*20000+size)//(2*size)
+    if value and not hundredths:
+        return "<0.01%"
+    if value < size and hundredths == 10000:
+        return ">99.99%"
+    return f"{hundredths/100:.2f}".rstrip("0").rstrip(".")+"%"
+
+
+def confusion(data, group):
+    fields(data, "kind title labels counts")
+    text(data["title"], 100)
+    labels = data["labels"]
+    names(labels, 2, 12, 24)
+    size = len(labels)
+    rows = array(data["counts"], size, size)
+    for row in rows:
+        for value in array(row, size, size):
+            count(value)
+    peak = max(map(max, rows)) or 1
+    totals = list(map(sum, rows))
+    correct = sum(row[i] for i, row in enumerate(rows))
+
+    def matrix(start, stop):
+        head = "".join(f'<th scope="col">{escape(label)}</th>' for label in labels[start:stop])
+        body = []
+        for i, row in enumerate(rows):
+            cells = []
+            for j in range(start, stop):
+                value = row[j]
+                ratio = row_percent(value, totals[i])
+                color = "c1" if i == j else "c2"
+                style = (f"--tone:var(--{color});--frequency:{value/peak:.3%};"
+                         f"--share:{value/(totals[i] or 1):.3%}")
+                cells.append(f'<td style="{style}"><span class="cm-count">{value}</span>'
+                             f'<span class="cm-rate">{escape(ratio)}</span></td>')
+            body.append(f'<tr><th scope="row">{escape(labels[i])}</th>{"".join(cells)}'
+                        f'<td class="cm-total">{totals[i]}</td></tr>')
+        return (f'<table><caption>全{sum(totals)}件　正解と予測が一致した件数は{correct}件</caption><thead><tr>'
+                f'<th scope="col">正解 ↓　予測 →</th>{head}<th scope="col">行合計（件）</th>'
+                f'</tr></thead><tbody>{"".join(body)}</tbody></table>')
+
+    printed = "".join(matrix(start, min(size, start+4)) for start in range(0, size, 4)) if size > 4 else ""
+    split = " cm-split" if printed else ""
+    return (f'<figure class="plot confusion{split}" data-kind="confusion">'
+            f'<h2>{ICONS[7]}{escape(data["title"])}</h2>'
+            f'<fieldset><legend>表示</legend><label><input type="radio" name="{group}" value="count" checked>件数</label>'
+            f'<label><input type="radio" name="{group}" value="rate">割合</label></fieldset>'
+            f'<div class="scroll" tabindex="0">{matrix(0, size)}</div>'
+            f'<div class="cm-print">{printed}</div>'
+            '<small>割合は正解ごとの行合計を基準にしています。合計が0件の行は「—」で示します。</small></figure>')
 
 
 def plot(data):

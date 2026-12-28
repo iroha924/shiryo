@@ -5,7 +5,7 @@ from html import escape
 from urllib.parse import urlsplit
 
 from render.formulas import formula, paragraph
-from render.plots import plot
+from render.plots import confusion, plot
 from render.tables import data_table
 from render.charts import COLORS, ICONS, table, tip
 from core.model import ID, array, fields, names, require, text
@@ -148,7 +148,7 @@ def panels(kind, values, destinations=None):
 
 
 def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None,
-          images=False, snippet=None, math_chars=None):
+          images=False, snippet=None, math_chars=None, page_index=0):
     allowed = "heading text note code list table chart source"
     if modern:
         allowed += " cards columns comparison timeline"
@@ -191,6 +191,8 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
     if key == "diagram":
         return diagram(value)
     if key == "chart":
+        if expanded and isinstance(value, dict) and value.get("kind") == "confusion":
+            return confusion(value, f"cm-{page_index}-{tables}")
         return chart(value, expanded)
     if key == "table" and tables is not None:
         return data_table(value, tables)
@@ -230,9 +232,9 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
 
 
 def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False,
-              images=False, snippet=None, math_chars=None):
+              images=False, snippet=None, math_chars=None, page_index=0):
     content = "".join(block(item, modern, destinations, icon, expanded, diagram,
-                            index if tables else None, images, snippet, math_chars)
+                            index if tables else None, images, snippet, math_chars, page_index)
                       for index, item in enumerate(page["blocks"]))
     return f'<article class="box content">{content}</article>'
 

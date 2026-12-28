@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -342,6 +342,35 @@ async function measure(window) {
     }
     if (interactive) {
       for (const chart of panel.querySelectorAll('figure,.box:has(> .bars)')) {
+        if (chart.dataset.kind === 'confusion') {
+          const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
+          const {labels,counts} = source.pages[section].blocks.filter(b=>b.chart)[index].chart
+          const table = chart.querySelector('.scroll table')
+          const headers = table.tHead.rows[0].cells
+          const rows = table.tBodies[0].rows
+          if (headers[0].textContent !== '正解 ↓　予測 →' || rows.length !== labels.length ||
+              labels.some((name,i)=>headers[i+1]?.textContent !== name || rows[i]?.cells[0].textContent !== name))
+            failures.push(section + ' confusion axes')
+          const controls = chart.querySelectorAll('input[type=radio]')
+          for (const mode of ['rate','count']) {
+            const control = [...controls].find(el=>el.value===mode)
+            control.click()
+            counts.forEach((row,i)=>{
+              const total = row.reduce((a,b)=>a+b,0)
+              const cells = rows[i].cells
+              if (cells[row.length+1].textContent !== String(total)) failures.push(section + ' confusion total')
+              row.forEach((n,j)=>{
+                const rounded = Math.round(n*10000/total)/100
+                const rate = !total ? '—' : n && !rounded ? '<0.01%' :
+                  n < total && rounded === 100 ? '>99.99%' : rounded+'%'
+                const expected = mode === 'rate' ? rate : String(n)
+                if (!control.checked || cells[j+1].innerText.trim() !== expected)
+                  failures.push(section + ' confusion ' + mode + ' ' + i + ',' + j)
+              })
+            })
+          }
+          continue
+        }
         const marks = chart.querySelectorAll('[data-tip]')
         if (!marks.length) {
           if (chart.dataset.kind === 'histogram') failures.push(section + ' missing histogram')
