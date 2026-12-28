@@ -184,8 +184,8 @@
    if(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)return
    if(!press && !['ArrowLeft','ArrowRight'].includes(event.key))return
    keyed=true
-   if(press && event.repeat){
-    if(node.count)event.preventDefault()
+   if(node.count && event.repeat){
+    event.preventDefault()
     return
    }
    if(toggle(node,press?!node.closed:event.key==='ArrowLeft'))event.preventDefault()

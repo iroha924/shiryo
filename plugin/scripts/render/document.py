@@ -443,10 +443,19 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     js += runtime
                 if routed & {"gantt", "mindmap"}:
                     runtime = asset("scripts/gantt.js")
+                    if generator not in MINDMAP:
+                        start = runtime.index("   // A button released outside")
+                        runtime = runtime[:start] + runtime[runtime.index("   if(!moved){", start):]
                     if "mindmap" in routed:
                         # Topics share the drag that starts on a row.
                         require(runtime.count("'.flow.gantt'") == 1, "unexpected gantt runtime")
                         runtime = runtime.replace("'.flow.gantt'", "'.flow:is(.gantt,.mind)'")
+                        # Nothing can be panned while a whole map is visible, so a slip stays a click.
+                        old = "start=e.button || !node?null:"
+                        require(runtime.count(old) == 1, "unexpected gantt runtime")
+                        runtime = runtime.replace(old, "const still=graph.matches('.mind') && "
+                                                  "frame.scrollWidth<=frame.clientWidth+1 && frame.scrollHeight<=frame.clientHeight+1\n"
+                                                  "   start=e.button || !node || still?null:")
                     js += runtime
                 if "mindmap" in diagram_kinds:
                     js += asset("scripts/mindmap.js")

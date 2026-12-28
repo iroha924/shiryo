@@ -9,6 +9,7 @@
 .viewer .mind .flow-edge>.route{marker-end:none;stroke-width:1.4;stroke-linecap:round;stroke:color-mix(in srgb,var(--muted) 60%,var(--surface,#fff))}
 .mind-actions{display:none}
 @media screen{
+ .mind{-webkit-user-select:none;user-select:none}
  .viewer .mind .flow-edge.dim{opacity:1}
  .viewer .mind .flow-edge.dim>.route{stroke:color-mix(in srgb,var(--ink) 14%,var(--wash,#fff))}
  .viewer .mind .flow-node:not(.mind-branch){cursor:default}

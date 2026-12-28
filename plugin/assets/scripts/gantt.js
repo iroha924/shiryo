@@ -12,6 +12,8 @@
   })
   frame.addEventListener('pointermove',e=>{
    if(!start)return
+   // A button released outside the frame is only noticed when the pointer returns.
+   if(!(e.buttons&1)){start=null;return}
    if(!moved){
     if(Math.hypot(e.clientX-start.x,e.clientY-start.y)<=4)return
     moved=true

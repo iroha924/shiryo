@@ -1179,6 +1179,16 @@ def check_mindmap_input(page, viewer, tall):
     expect(expanded(branch) == "false", "held key toggles once")
     reset()
 
+    # A slip of the mouse is still a click while the whole map is visible.
+    box = branch.bounding_box()
+    middle = box["y"]+box["height"]/2
+    page.mouse.move(box["x"]+8, middle)
+    page.mouse.down()
+    page.mouse.move(box["x"]+16, middle, steps=3)
+    page.mouse.up()
+    expect(expanded(branch) == "false", "slipped click")
+    reset()
+
     # Dragging a zoomed map from a branch pans it.
     for _ in range(8):
         viewer.get_by_role("button", name="拡大").click()
@@ -1191,6 +1201,23 @@ def check_mindmap_input(page, viewer, tall):
     page.mouse.up()
     moved = frame.evaluate("el => el.scrollLeft")-start
     expect(abs(moved-40) < 2 and expanded(branch) == "true", f"drag from a branch {moved}")
+    expect(page.evaluate("String(getSelection())") == "", "drag selects no text")
+
+    # A button released outside the frame never reports pointerup, so the next move arrives without it.
+    start = frame.evaluate("el => el.scrollLeft")
+    box = branch.bounding_box()
+    branch.evaluate("""(el, [x, y]) => {
+        const send = (type, x, buttons) => el.dispatchEvent(new PointerEvent(type,
+            {clientX: x, clientY: y, buttons, pointerId: 1, isPrimary: true, bubbles: true}))
+        send('pointerdown', x, 1)
+        try { send('pointermove', x-30, 0) } finally { send('pointerup', x-30, 0) }
+    }""", [box["x"]+box["width"]/2, box["y"]+box["height"]/2])
+    expect(frame.evaluate("el => el.scrollLeft") == start, "released outside")
+
+    # The keys that follow a held arrow must not scroll the map.
+    prevented = branch.evaluate("""el => [false, true].map(repeat => !el.dispatchEvent(new KeyboardEvent('keydown',
+        {key: 'ArrowLeft', repeat, bubbles: true, cancelable: true})))""")
+    expect(prevented == [True, True] and expanded(branch) == "false", f"held arrow {prevented}")
     viewer.get_by_role("button", name="全体を表示").click()
     reset()
     expect(viewer.evaluate(MAP_STATE) == first, "input restores the map")
