@@ -1244,6 +1244,128 @@ def check_mindmap_input(page, viewer, tall):
     require(not problems, f"mindmap input {problems}")
 
 
+FIGURE_STATE = """el => {
+    const frame = el.querySelector('.diagram:not([hidden])'), svg = frame.querySelector('svg')
+    const parts = [...el.querySelectorAll('.flow-node,.flow-edge,.changes li,.er-column,.message,.actor')]
+    return {
+        zoom: el.querySelector('.viewer-tools output').textContent,
+        width: getComputedStyle(svg).width,
+        box: svg.getAttribute('viewBox'),
+        scroll: [frame.scrollLeft, frame.scrollTop],
+        margin: svg.style.margin,
+        parts: parts.map(part => ['active', 'linked', 'dim', 'current', 'involved', 'folded'].filter(name => part.classList.contains(name)).join() +
+            (part.getAttribute('aria-pressed') || '') + (part.getAttribute('aria-expanded') || '')),
+    }
+}"""
+
+
+def check_mixed(browser, folder):
+    """Every kind of diagram twice, in two chapters: using one must leave all the others alone."""
+    from render.document import asset
+    general, example = (json.loads(asset(f"examples/{name}.json")) for name in ("general", "example"))
+    kinds = dict(system=SYSTEM, er=dense_er(), gantt=GANTT, mindmap=MINDMAP, network=general["network"],
+                 flow=example["flow"], sequence=example["sequence"])
+    pages = {name: dict(label=label, blocks=[{"diagram": {"id": f"{name}-{kind}", kind: data}} for kind, data in kinds.items()])
+             for name, label in (("one", "一章"), ("two", "二章"))}
+    path = folder / "mixed.html"
+    path.write_text(render(dict(version=1, id="mixed", title="図", summary=dict(title="概要", text="検証用"), pages=pages)), encoding="utf8")
+    problems = []
+
+    def compare(before, after, own, action):
+        for key in before:
+            if key != own and before[key] != after[key]:
+                changed = [name for name in before[key] if before[key][name] != after[key][name]]
+                problems.append(f"{action} {own} changes {key} {changed}")
+
+    with browser.new_context(offline=True, viewport=dict(width=1440, height=900)) as context:
+        context.set_default_timeout(8000)
+        page = context.new_page()
+        errors = []
+        context.on("page", lambda tab: tab.on("pageerror", lambda exc: errors.append(str(exc))))
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(path.as_uri())
+        ids = page.locator('[id]').evaluate_all("all => all.map(el => el.id)")
+        require(len(ids) == len(set(ids)), "mixed duplicate ids")
+
+        def chapter(name):
+            page.locator(f'[role=tab][data-section={name}]').click()
+            page.mouse.move(0, 0)
+
+        viewer = lambda name, kind: page.locator(f'[data-diagram={name}-{kind}]')
+        states = lambda name: {kind: viewer(name, kind).evaluate(FIGURE_STATE) for kind in kinds}
+
+        def zoom(name, kind):
+            figure = viewer(name, kind)
+            for _ in range(4):
+                figure.get_by_role("button", name="拡大").click()
+            figure.locator('.diagram').evaluate("el => el.scrollTo(30, 20)")
+
+        def select(name, kind):
+            target = viewer(name, kind).locator(dict(mindmap='.mind-branch', sequence='.message .hit').get(kind, '.flow-node')).nth(1)
+            target.scroll_into_view_if_needed()
+            target.click()
+            page.mouse.move(0, 0)
+
+        first = {}
+        for name in ("one", "two"):
+            chapter(name)
+            first[name] = states(name)
+            for action, part in ((zoom, "zoom"), (select, "parts")):
+                for kind in kinds:
+                    before = states(name)
+                    action(name, kind)
+                    after = states(name)
+                    compare(before, after, kind, action.__name__)
+                    if before[kind][part] == after[kind][part]:
+                        problems.append(f"{action.__name__} {name} {kind} did not respond")
+            used = states(name)
+            if name == "one":
+                kept = used
+
+        # The first chapter was used before the second one, and still shows what was chosen there.
+        chapter("one")
+        compare(kept, states("one"), None, "second chapter")
+
+        # Each link opens its own figure in a fresh state and leaves this page alone.
+        for name, kind in [("one", kind) for kind in kinds]+[("two", "er"), ("two", "mindmap")]:
+            if name == "two":
+                chapter(name)
+            with context.expect_page() as opened:
+                viewer(name, kind).get_by_role("link", name="新しいタブで全画面表示").click()
+            tab = opened.value
+            for _ in range(2):
+                full = tab.locator('.viewer.expanded')
+                full.wait_for()
+                seen = full.evaluate(FIGURE_STATE)
+                if full.get_attribute("data-diagram") != f"{name}-{kind}":
+                    problems.append(f"tab {name}-{kind} opens another figure")
+                if seen["zoom"] != "100%" or seen["parts"] != first[name][kind]["parts"]:
+                    problems.append(f"tab {name}-{kind} is not fresh")
+                tab.reload()
+            tab.close()
+        chapter("one")
+        compare(kept, states("one"), None, "other tab")
+
+        # Printing shows every figure of both chapters in full, then returns to the same screen.
+        page.emulate_media(media="print")
+        page.wait_for_timeout(300)
+        printed = page.evaluate("""() => [...document.querySelectorAll('.viewer[data-diagram]')].map(el => {
+            const svg = el.querySelector('.diagram svg'), frame = el.querySelector('.diagram'), box = svg.getBoundingClientRect()
+            const shown = [...el.querySelectorAll('.flow-node')].filter(node => node.getClientRects().length).length
+            return [el.dataset.diagram, box.width > 0 && box.height > 0, box.width <= innerWidth,
+                shown === el.querySelectorAll('.flow-node').length,
+                [...el.querySelectorAll('.dim')].every(part => getComputedStyle(part).opacity === '1')]
+        })""")
+        if len(printed) != 2*len(kinds):
+            problems.append(f"printed {len(printed)} figures")
+        problems += [f"print {row}" for row in printed if not all(row[1:])]
+        page.emulate_media(media="screen")
+        page.wait_for_timeout(300)
+        compare(kept, states("one"), None, "printing")
+        require(not problems and not errors, "mixed diagrams\n"+"\n".join(problems+errors))
+    print("mixed diagrams ok")
+
+
 def check_full_screen(browser, folder):
     doc = dict(version=1, id="full", title="構成", summary=dict(title="概要", text="検証用"), pages=dict(
         first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
@@ -1465,5 +1587,6 @@ def verify_browser():
             check_selection(browser, Path(tmp))
             check_diagram_style(browser, Path(tmp))
             check_full_screen(browser, Path(tmp))
+            check_mixed(browser, Path(tmp))
         finally:
             browser.close()
