@@ -4,7 +4,7 @@
 
 ## 次に着手する作業
 
-開発基盤 D01〜D04 の検証は完了。D05 は macOS と Windows の CI で成功。[S02 の両 OS の CI](https://github.com/iroha924/shiryo/actions/runs/52197961669) も成功。[S03 の数式表示](https://github.com/iroha924/shiryo/actions/runs/52199535269) と、G02・S02 の表示修正を実装。[C01-1 のレーダーチャート](https://github.com/iroha924/shiryo/actions/runs/52231928149) は両 OS の CI で成功。[C01-2 の箱ひげ図](https://github.com/iroha924/shiryo/actions/runs/52233477796) も両 OS の CI で成功。次は C01-3 のヒストグラム。
+開発基盤 D01〜D04 の検証は完了。D05 は macOS と Windows の CI で成功。[S02 の両 OS の CI](https://github.com/iroha924/shiryo/actions/runs/52197961669) も成功。[S03 の数式表示](https://github.com/iroha924/shiryo/actions/runs/52199535269) と、G02・S02 の表示修正を実装。[C01-1 のレーダーチャート](https://github.com/iroha924/shiryo/actions/runs/52231928149) は両 OS の CI で成功。[C01-2 の箱ひげ図](https://github.com/iroha924/shiryo/actions/runs/52233477796) も両 OS の CI で成功。C01-3 のヒストグラムを実装。次は C01-4 の混同行列。
 
 ## 開発環境と配布
 
@@ -162,7 +162,7 @@ G01 の入力検査と表示部品を利用する。各種類に正常例、境�
 
 - [x] C01-1 レーダーチャートで各軸の尺度、指標の向き、比較対象を示す。
 - [x] C01-2 箱ひげ図の四分位数、ひげ、外れ値の定義と計算を検証する。
-- [ ] C01-3 ヒストグラムの区間境界を明示し、度数の合計を元の件数と照合する。
+- [x] C01-3 ヒストグラムの区間境界を明示し、度数の合計を元の件数と照合する。
 - [ ] C01-4 混同行列に正解・予測の軸名を固定し、件数と割合を切り替える。
 - [ ] C01-5 ウォーターフォールで増減、小計、最終値を検算する。
 - [ ] C01-6 バブルチャートで面積と数値の対応、単位、重なった点を確認する。
@@ -324,6 +324,7 @@ G01 の入力検査と表示部品を利用する。各種類に正常例、境�
 | 2026-12-28 | G02・S02 表示修正 | 修正前に印刷中の幅変更で図の座標が不正になり、Python の三重引用符内でキーワードとコメントが誤って色分けされることを確認。修正後は75テスト、旧資料7件、生成形式 1.11.0・1.11.1 のハッシュ照合、印刷からの復帰と改行を含むコピーの検査が成功 | [作業ブランチの CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afix%2Fprint-and-python) で両 OS を確認。紙への印刷は未検証 |
 | 2026-12-28 | C01-1 | 実装前は axes が未対応で失敗。実装後は77テスト、旧資料7件、生成形式 1.11.2 のハッシュ照合が成功。オフライン Chromium で両テーマの表示、重なる点の選択、元表と印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc01-radar) で追跡。Windows 実機、紙への印刷、両 CLI の自然文入力は未検証 |
 | 2026-12-28 | C01-2 | 実装前は labels がないため失敗。実装後は80テストと旧資料7件、生成形式 1.11.3 のハッシュ照合が成功。両テーマで同値、重なる外れ値、系列別の元表の選択と印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc01-boxplot) で追跡。Windows 実機、紙への印刷、両 CLI の自然文入力は未検証 |
+| 2026-12-28 | C01-3 | 実装前は edges と values が未対応で2件失敗。実装後は82テスト、旧作例7件と生成形式 1.11.4 のハッシュ照合が成功。両テーマで全区間の度数と合計、境界値、空区間、低い棒の実クリック、元表の選択と印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc01-histogram) で追跡。Windows 実機、紙への印刷、両 CLI での自然文入力は未検証 |
 
 #### D05 の再現条件と修正方針
 
@@ -354,3 +355,8 @@ G01 の入力検査と表示部品を利用する。各種類に正常例、境�
 
 - 読み込み後の数値の十進表記を使って四分位数を線形補間し、箱の幅の1.5倍の境界を含む実測値までひげを伸ばす。
 - 集計済みの値だけを受け取る案は、外れ値から元の行を確認できないため見送った。
+
+#### C01-3 ヒストグラム
+
+- 等幅の境界を明示し、各区間に下限を含め、最後の区間だけ上限も含める。度数の合計と各区間の元の行を照合する。
+- 不等幅の区間は、棒の高さを度数にすると面積が件数に比例しなくなるため見送った。

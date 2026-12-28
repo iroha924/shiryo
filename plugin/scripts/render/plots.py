@@ -1,5 +1,6 @@
 """General charts. Row numbers refer to the local details table, including zero values."""
 import math
+from bisect import bisect_right
 from decimal import Decimal, localcontext
 from html import escape
 
@@ -369,9 +370,74 @@ def boxplot(data):
     return body, ["系列", "入力順", f"値（{unit}）", "判定"], rows
 
 
+def histogram(data):
+    unit = data["unit"]
+    text(unit, 16)
+    edges = array(data["edges"], 2, 31)
+    values = array(data["values"], 1, 2000)
+    for edge in edges:
+        number(edge)
+    limits = [Decimal(str(edge)) for edge in edges]
+    with localcontext() as context:
+        context.prec = 350
+        step = limits[1]-limits[0]
+        require(step > 0 and all(b-a == step for a, b in zip(limits, limits[1:])),
+                "histogram edges must increase in equal steps")
+
+    size = len(edges)-1
+    labels = [f"{a}以上 {b}" + ("以下" if i == size-1 else "未満")
+              for i, (a, b) in enumerate(zip(edges, edges[1:]))]
+    groups = [[] for _ in labels]
+    rows = []
+    for i, value in enumerate(values):
+        number(value)
+        require(edges[0] <= value <= edges[-1], "value outside histogram edges")
+        index = min(bisect_right(edges, value)-1, size-1)
+        groups[index].append(i)
+        rows.append([str(i+1), value, labels[index]])
+    counts = list(map(len, groups))
+    require(sum(counts) == len(values), "histogram count mismatch")
+
+    peak = max(counts)
+    width = 660/size
+    items = []
+    for tick in sorted({0, peak//2, peak}):
+        y = 246 - 210*tick/peak
+        items.append(f'<path class="guide" d="M62 {y}h660"/>'
+                     f'<text x="50" y="{y+5}" text-anchor="end">{tick}</text>')
+    for i, indices in enumerate(groups):
+        x, height = 62+i*width, 210*len(indices)/peak
+        if indices:
+            attrs = mark(indices, f"{labels[i]}（{unit}）", f"{len(indices)}件")
+            hit = max(22, height)
+            items.append(f'<rect x="{x}" y="{246-height}" width="{width}" height="{height}" '
+                         f'fill="var(--c1)" fill-opacity=".85"/><path d="M{x} 246v-{height}" stroke="var(--surface,#fff)"/>'
+                         f'<rect x="{x}" y="{246-hit}" width="{width}" height="{hit}" '
+                         f'fill="transparent" data-bin="{i}" {attrs}/>')
+        if width >= 13*len(str(len(indices))):
+            items.append(f'<text x="{x+width/2}" y="{237-height}" text-anchor="middle" '
+                         f'pointer-events="none">{len(indices)}</text>')
+    stride = max(1, math.ceil((max(len(str(v)) for v in edges)*11+12)/width))
+    for i, edge in enumerate(edges):
+        x = 62+i*width
+        items.append(f'<path class="guide" d="M{x} 246v6"/>')
+        if i == size or (i % stride == 0 and (not i or size-i >= stride)):
+            anchor = "start" if not i else ("end" if i == size else "middle")
+            items.append(f'<text x="{x}" y="274" text-anchor="{anchor}">{edge}</text>')
+    summary = [[label, count] for label, count in zip(labels, counts)]
+    summary.append(["合計", len(values)])
+    body = (f'<div class="axes">度数（件）</div>' + canvas(data["title"], 780, 290, items)
+            + f'<div class="axes">測定値（{escape(unit)}）</div>'
+            + '<small>各区間は下限を含み、上限を含みません。最後の区間だけ上限も含みます。</small>'
+            + table("度数分布", [f"区間（{unit}）", "度数（件）"], summary))
+    return body, ["入力順", f"値（{unit}）", f"区間（{unit}）"], rows
+
+
 def plot(data):
     require(isinstance(data, dict), "expected chart object")
-    if data.get("kind") == "boxplot":
+    if data.get("kind") == "histogram":
+        fields(data, "title kind unit edges values")
+    elif data.get("kind") == "boxplot":
         fields(data, "title kind unit series")
     elif data.get("kind") == "radar":
         fields(data, "title kind axes series")
@@ -381,7 +447,9 @@ def plot(data):
         fields(data, "title kind unit labels series")
     text(data["title"], 100)
     kind = data["kind"]
-    if kind == "boxplot":
+    if kind == "histogram":
+        body, headers, rows = histogram(data)
+    elif kind == "boxplot":
         body, headers, rows = boxplot(data)
     elif kind == "radar":
         body, headers, rows = radar(data)
@@ -407,7 +475,7 @@ def plot(data):
             body, headers, rows = heatmap(data)
         else:
             body, headers, rows = bars(data)
-    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1, "boxplot": 6}[kind]
+    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1, "boxplot": 6, "histogram": 9}[kind]
     title = data["title"]
     caption = title if kind in ("scatter", "pie", "radar") else f'{title}（{data["unit"]}）'
     return (f'<figure class="plot" data-kind="{kind}"><h2>{ICONS[icon]}{escape(title)}</h2>{body}'

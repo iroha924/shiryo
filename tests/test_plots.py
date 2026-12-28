@@ -40,6 +40,37 @@ class PlotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(report(counts()), "1.8.1")
 
+    def test_histogram(self):
+        chart = dict(kind="histogram", title="温度差", unit="度",
+                     edges=[-0.2, -0.1, 0, 0.1, 0.2], values=[0.2, -0.1, 0.1, -0.2, -0.1])
+        doc = report(chart)
+        html = render(doc)
+        self.assertEqual(load_report(html), doc)
+        self.assertIn('data-kind="histogram"', html)
+        self.assertIn('data-rows="3"', html)
+        self.assertIn('data-rows="1,4"', html)
+        self.assertIn('data-rows="0,2"', html)
+        self.assertIn('0以上 0.1未満</th><td>0</td>', html)
+        self.assertIn('0.1以上 0.2以下</th><td>2</td>', html)
+        with self.assertRaisesRegex(ValueError, "histogram"):
+            render(doc, "1.11.4")
+        old = render(report(counts()), "1.11.4")
+        self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
+                         "8658fb587dd6dc49e2eca2a99264359eb0dc236873490b927c1bc7f891cb2e26")
+        self.assertEqual(load_report(old), report(counts()))
+
+    def test_histogram_limits(self):
+        chart = dict(kind="histogram", title="時間", unit="分", edges=[0, 1], values=[0, 1])
+        render(report(chart))
+        render(report(dict(chart, edges=list(range(31)), values=[0]*1999+[30])))
+        for edges in ([1], [0, 0], [1, 0], [0, 1, 3], [-1, 1e-40, 1], [0, None],
+                      [0, 10**12+1], list(range(32))):
+            with self.assertRaises(ValueError):
+                render(report(dict(chart, edges=edges)))
+        for values in ([], [True], [None], [float("inf")], [-0.1], [1.01], [0]*2001):
+            with self.assertRaises(ValueError):
+                render(report(dict(chart, values=values)))
+
     def test_boxplot(self):
         chart = dict(kind="boxplot", title="待ち時間", unit="分",
                      series={"平日": [9, 1, 2, 3, 4], "休日": [2]})

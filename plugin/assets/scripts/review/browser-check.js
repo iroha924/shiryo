@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -343,13 +343,31 @@ async function measure(window) {
     if (interactive) {
       for (const chart of panel.querySelectorAll('figure,.box:has(> .bars)')) {
         const marks = chart.querySelectorAll('[data-tip]')
-        if (!marks.length) continue
+        if (!marks.length) {
+          if (chart.dataset.kind === 'histogram') failures.push(section + ' missing histogram')
+          continue
+        }
         const targets = new Set([marks[0], marks[marks.length-1]])
         const plot = (['1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable) && chart.matches('.plot')
-        let points
+        let points, bins
         if (plot) {
           const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
           const input = source.pages[section].blocks.filter(block=>block.chart)[index].chart
+          if (input.kind === 'histogram') {
+            const {edges, values} = input
+            bins = edges.slice(1).map((end,i)=>values.flatMap((value,row)=>
+              value >= edges[i] && (value < end || (i === edges.length-2 && value === end)) ? [row] : []))
+            const rows = chart.querySelectorAll(':scope > .scroll tbody tr')
+            if (rows.length !== bins.length+1 || rows[bins.length]?.cells[1]?.textContent !== String(values.length))
+              failures.push(section + ' histogram total')
+            bins.forEach((indices,i)=>{
+              const bar = chart.querySelector('[data-bin="'+i+'"]')
+              if (rows[i]?.cells[1]?.textContent !== String(indices.length) ||
+                  (indices.length ? bar?.dataset.value !== indices.length+'件' : !!bar))
+                failures.push(section + ' histogram bin ' + i)
+              if (bar) targets.add(bar)
+            })
+          }
           if (input.kind === 'radar') {
             for (const selector of ['.radar li b','.radar li>span']) {
               const left = [...chart.querySelectorAll(selector)].map(el=>el.getBoundingClientRect().left)
@@ -400,7 +418,7 @@ async function measure(window) {
             failures.push(section + ' selected row')
           if (plot) {
             const selected = [...chart.querySelectorAll('details tbody tr.selected-row')]
-            let expected = target.dataset.rows
+            let expected = bins ? bins[target.dataset.bin]?.join(',') : target.dataset.rows
             if (points) {
               const first = points[Number(expected.split(',')[0])]
               expected = points.flatMap((p,i)=>p.x===first.x && p.y===first.y ? [i] : []).join(',')

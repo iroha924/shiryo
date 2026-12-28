@@ -15,8 +15,9 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.4"
-BOXPLOT = (GENERATOR,)
+GENERATOR = "1.11.5"
+HISTOGRAM = (GENERATOR,)
+BOXPLOT = ("1.11.4",) + HISTOGRAM
 RADAR = ("1.11.3",) + BOXPLOT
 PRINT_RESIZE = ("1.11.2",) + RADAR
 FORMULAS = ("1.11.1",) + PRINT_RESIZE
@@ -239,6 +240,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     )
     chart_kinds = [block["chart"].get("kind") for page in doc.get("pages", {}).values()
                    for block in page["blocks"] if isinstance(block, dict) and isinstance(block.get("chart"), dict)]
+    require("histogram" not in chart_kinds or generator in HISTOGRAM, "histogram requires generator 1.11.5 or later")
     require("boxplot" not in chart_kinds or generator in BOXPLOT, "boxplot requires generator 1.11.4 or later")
     require("radar" not in chart_kinds or generator in RADAR, "radar requires generator 1.11.3 or later")
     math_chars = coverage(name, bundle) if has_math else None

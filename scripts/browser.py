@@ -17,6 +17,11 @@ CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' 
 MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
+HISTOGRAM = dict(kind="histogram", title="受付から案内までの待ち時間", unit="分",
+                 edges=[0, 5, 10, 15, 20, 25, 30],
+                 values=[8, 5, 12, 4, 9, 10, 8, 30, 15, 5, 9, 13, 0, 6, 8, 11, 25, 14, 18, 2])
+
+
 BOXPLOT = dict(kind="boxplot", title="受付から案内までの待ち時間", unit="分", series={
     "中央店": [28, 5, 8, 4, 6, 8, 7, 9, 28, 10, 4, 6],
     "北口店": [7, 8, 10, 11, 12, 15, 28, 14, 19],
@@ -39,6 +44,11 @@ def samples(folder):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
         if key == "preview-g01":
+            doc["pages"]["histogram"] = {"label": "ヒストグラム", "blocks": [
+                {"chart": HISTOGRAM},
+                {"chart": dict(kind="histogram", title="低い棒の選択", unit="点",
+                               edges=[0, 1, 2], values=[0]*100+[1])},
+            ]}
             doc["pages"]["boxplot"] = {"label": "箱ひげ図", "blocks": [
                 {"chart": BOXPLOT},
                 {"chart": dict(kind="boxplot", title="境界値", unit="点",
@@ -107,6 +117,20 @@ def check_table_resize(page):
                 Math.abs(table.offsetWidth - expected) > 1) throw Error('table resize')
         }
     }""")
+
+
+def check_histogram(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=histogram]').click()
+    plots = frame.locator('[data-kind=histogram]')
+    for chart, index, expected in ((0, 5, [7, 16]), (1, 1, [100])):
+        plot = plots.nth(chart)
+        target = plot.locator(f'[data-bin="{index}"]')
+        target.click(timeout=4000)
+        selected = plot.locator("details tr.selected-row")
+        require(selected.evaluate_all("rows=>rows.map(row=>row.sectionRowIndex)") == expected,
+                "wrong histogram rows")
+        target.press("Escape")
 
 
 def check_boxplot(page):
@@ -245,6 +269,7 @@ def verify_browser():
                         require(screen == dict(width=w, height=h, sections=sections, failures=[]),
                                 f"{path.stem}: {screen}")
                     if path.stem.startswith("preview-g01-"):
+                        check_histogram(page)
                         check_boxplot(page)
                         check_formulas(page)
                         check_code(page)
