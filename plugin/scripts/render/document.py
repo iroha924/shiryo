@@ -13,8 +13,9 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.10.0"
-SEARCH = (GENERATOR,)
+GENERATOR = "1.10.1"
+RESIZABLE = (GENERATOR,)
+SEARCH = ("1.10.0",) + RESIZABLE
 IMAGES = ("1.9.5",) + SEARCH
 TABLES = ("1.9.4",) + IMAGES
 DEFAULT_FONT_JS = f"old.font ??= '{DEFAULT_FONT}'; "
@@ -328,6 +329,10 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         if tables:
             extra += asset("styles/tables.css")
             runtime = asset("scripts/tables.js")
+            if generator not in RESIZABLE:
+                start = runtime.index("  let observedWidth")
+                end = runtime.index("  function draw()", start)
+                runtime = runtime[:start] + "  new ResizeObserver(fit).observe(viewport)\n" + runtime[end:]
             if generator in SEARCH:
                 marker = "  const paper=el('div','st-paper')"
                 require(runtime.count(marker) == 1, "unexpected table runtime")

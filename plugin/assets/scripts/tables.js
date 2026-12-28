@@ -366,7 +366,16 @@
     if(index===0)shell.classList.toggle('st-wide',width>viewport.clientWidth-240)
    })
   }
-  new ResizeObserver(fit).observe(viewport)
+  let observedWidth=0
+  // Fitting columns can change row height and trigger another delivery in the same frame.
+  new ResizeObserver(()=>{
+   const width=viewport.clientWidth
+   if(width===observedWidth)return
+   observedWidth=width
+   if(width)requestAnimationFrame(()=>{
+    if(viewport.clientWidth===width)fit()
+   })
+  }).observe(viewport)
   function draw(){
    const group=el('colgroup'), head=el('thead'), tr=el('tr')
    const shown=visible()

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 import unittest
@@ -21,6 +22,9 @@ class SearchTests(unittest.TestCase):
     def test_table_search_and_print_restore(self):
         path = Path(__file__).resolve().parents[1] / "examples/preview-g03.json"
         doc = json.loads(path.read_text(encoding="utf8"))["document"]
+        old = render(doc, "1.10.0")
+        self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
+                         "2c4b56d3daaca5e20f5e342e38c989bad145c0d779503f3168744a0718f05576")
         html = render(doc)
         self.assertEqual(load_report(html), doc)
         self.assertEqual(html.count(asset("scripts/table-search.js")), 1)
