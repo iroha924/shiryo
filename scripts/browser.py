@@ -13,11 +13,20 @@ from render.document import render
 from review.checks import HEIGHTS, harness
 
 
+CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' * 140 + '"  # 原文\n'
+
+
 def samples(folder):
     from PIL import Image
     for key in ("preview-classic", "preview-g01", "preview-g02", "preview-g03"):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
+        if key == "preview-g01":
+            doc["pages"]["listing"] = {"label": "コード", "blocks": [
+                {"code": dict(text=CODE_SAMPLE, language="python", removed=[2], added=[3], highlight=[5])},
+                {"code": dict(text='{"count": 24, "ok": true}', language="json")},
+                {"code": dict(text="if <unknown> 42", language="other")},
+            ]}
         if key == "preview-g03":
             path = folder / "sample.png"
             Image.new("RGB", (720, 360), "#bd694a").save(path)
@@ -67,6 +76,43 @@ def check_table_resize(page):
     }""")
 
 
+def check_code(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=listing]').click()
+    frame.evaluate("""source => {
+        const pre = document.querySelector('[role=tabpanel]:not([hidden]) pre.code')
+        const code = pre.querySelector('code')
+        const lines = [...code.querySelectorAll('.src-line')]
+        if (code.textContent !== source || lines.map(l => l.dataset.sign).join() !== ',-,+,,!')
+            throw Error('code source or markers')
+        let copied
+        Object.defineProperty(navigator, 'clipboard', {value:{writeText: s => {copied = s}}})
+        pre.closest('.snippet').querySelector('.copy').click()
+        if (copied !== source) throw Error('code copy')
+        const snippets = pre.closest('article').querySelectorAll('pre.code')
+        if (!snippets[1].querySelector('.tok-number') || snippets[2].querySelector('[class^=tok-]'))
+            throw Error('code language')
+        const word = code.querySelector('.tok-keyword')
+        const mode = document.getElementById('mode')
+        for (let i = 0; i < 2; i++) {
+            mode.click()
+            if (pre.scrollWidth > pre.clientWidth + 1 ||
+                getComputedStyle(word).color === getComputedStyle(code).color ||
+                getComputedStyle(word).fontFamily !== getComputedStyle(document.body).fontFamily ||
+                !getComputedStyle(lines[1], '::before').content.includes('2') ||
+                !getComputedStyle(lines[1], '::after').content.includes('-'))
+                throw Error('code style')
+        }
+        document.getElementById('find-open').click()
+        const query = document.querySelector('#find-box input')
+        query.value = 'def sample'
+        query.dispatchEvent(new CompositionEvent('compositionend'))
+        query.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',bubbles:true}))
+        if (!code.matches('.find-hit') || code.textContent !== source) throw Error('code search')
+        document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true}))
+    }""", CODE_SAMPLE)
+
+
 def verify_browser():
     from playwright.sync_api import sync_playwright
     with TemporaryDirectory() as tmp, sync_playwright() as api:
@@ -77,6 +123,7 @@ def verify_browser():
                     errors = []
                     page.on("pageerror", lambda exc: errors.append(str(exc)))
                     page.add_init_script("addEventListener('error', e => console.error(e.message))")
+
                     def on_console(message):
                         if message.type == "error":
                             errors.append(message.text)
@@ -91,12 +138,18 @@ def verify_browser():
                     for (w, h), screen in zip(HEIGHTS.items(), result["screens"]):
                         require(screen == dict(width=w, height=h, sections=sections, failures=[]),
                                 f"{path.stem}: {screen}")
+                    if path.stem.startswith("preview-g01-"):
+                        check_code(page)
                     if path.stem.startswith("preview-g03-"):
                         check_table_resize(page)
                         require(not errors, f"{path.stem}: {errors}")
                     page.emulate_media(media="print")
                     page.wait_for_function("JSON.parse(document.querySelector('pre').textContent).print !== null")
                     printed = json.loads(page.locator("pre").text_content())["print"]
+                    if path.stem.startswith("preview-g01-"):
+                        line = page.frames[1].locator(".src-line").first
+                        ink = line.evaluate("el => getComputedStyle(el,'::before').color === getComputedStyle(el).color")
+                        require(line.is_visible() and ink, "code print")
                     require(printed == sections and not errors, f"{path.stem}: {printed}, {errors}")
                     print(path.stem, "ok")
         finally:

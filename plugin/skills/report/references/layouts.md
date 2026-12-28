@@ -1,14 +1,21 @@
 ## 資料ごとの構成
 
 - 読者の行動に合わせて章名と順番を決める。評価以外の例は [汎用資料の入力例](../../../assets/examples/general.json)。pages はIDをキーに label（24字以内）と blocks を持つ。予約IDは summary、graphs、diagrams、discussion、changes。既存タブ名は labels で変更。order は変更点を除く表示対象の全IDを一度ずつ並べる。要約は必須だが名前も位置も変えられる。
-- blocks は1件につき heading、text、code、note の文字列、list の文字列配列、table（title、columns、rows はセルが文字列）、chart、diagram、source のいずれか1つ。文字列はそのまま表示し、HTMLや計算式として実行しない。chart は[汎用グラフ](charts.md)を参照。
+- blocks は1件につき heading、text、note の文字列、code（文字列または下記のオブジェクト）、list の文字列配列、table（title、columns、rows はセルが文字列）、chart、diagram、source のいずれか1つ。文字列はそのまま表示し、HTMLや計算式として実行しない。chart は[汎用グラフ](charts.md)を参照。
 - 根拠は主張のすぐ後ろに source（label、url）を置き、実際に確認したHTTPS URLだけを使う。外部リンクはクリック時に開く。社内資料の共有範囲を確認し、非公開URLや認証情報を入れない。
 
 ## 見せ方を選ぶ
 
 - 独立した特徴は summary.cards または blocks の cards に [短い見出し, 説明] を1〜12組置く。対になる説明は columns に同じ形で2〜3組、順を追う操作は timeline に2〜30組。入れ子にしない。長文には通常の text を使う。
 - 同じ基準で選択肢を比べる comparison は title、columns、rows のみを使う。先頭列を比較軸にして全3〜7列、1〜100行、見出しと軸名は重複不可。汎用タブのアイコンはグラフ、手順、比較、コードなどの内容から決まる。
-- 貼り付けて使う依頼例やコードは code に独立させる。コピーボタンが付くので、説明や行番号は外に置く。表題は直前の見出しと同じにしない。各表現は必要な場合だけ使う。
+- 貼り付けて使う依頼例は code に文字列で渡す。行番号や差分を示すときは次の形式を使う。表題は直前の見出しと同じにしない。各表現は必要な場合だけ使う。
+
+```json
+{"code":{"language":"python","text":"def wait():\n    return 1\n    return 2\n","highlight":[1],"removed":[2],"added":[3]}}
+```
+
+- `text` が原文。任意の `language` に `python`、`py`、`json` を指定すると、キーワード、文字列、数値、Python のコメントを色分けする。Markdown のコードフェンスの先頭の言語名も取り込む。未指定や未対応の言語は原文をそのまま表示する。
+- `highlight`（! 注目）、`added`（+ 追加）、`removed`（- 削除）には1から始まる行番号を配列で指定する。空行も数え、末尾の改行だけで次の行は増えない。各行の指定は1回まで。記号や行番号は表示時に付く。コピーと全文検索の対象は削除行を含む原文全体。
 
 ### 移動と数値の確認
 

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -104,8 +105,43 @@ class GeneralTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render(doc)
 
+    def test_code_source_and_languages(self):
+        source = 'if x < 12:  # </script>\n\n    return "原文"\n'
+        snippets = [
+            dict(text=source, language="Python", highlight=[1], removed=[2], added=[3]),
+            dict(text='{"one":true,"two":-2}', language="json"),
+            dict(text="if <b>1</b>", language="unknown"),
+        ]
+        self.doc["pages"]["steps"]["blocks"] = [{"code": item} for item in snippets]
+        html = render(self.doc)
+        self.assertEqual(load_report(html), self.doc)
+        self.assertIn('<span class="tok-comment"># &lt;/script&gt;</span>', html)
+        self.assertIn('<span class="tok-keyword">return</span>', html)
+        self.assertIn('<span class="tok-keyword">true</span>', html)
+        self.assertIn('<span class="tok-number">-2</span>', html)
+        self.assertIn('data-sign="">if &lt;b&gt;1&lt;/b&gt;</span>', html)
+        with self.assertRaises(ValueError):
+            render(self.doc, "1.10.1")
+
+    def test_code_preserves_line_endings(self):
+        from html import unescape
+        from render.code import code_html
+        for source in ["original", "a\r\n\tb\r\n", "\n<&>\n\nc\r", "あ\n" * 10]:
+            with self.subTest(source=source):
+                html = code_html(dict(text=source, language="unknown"))
+                self.assertEqual(unescape(re.sub("<[^>]+>", "", html)), source)
+                self.assertEqual(html.count('class="src-line"'), len(source.splitlines()))
+
+    def test_code_invalid_annotations(self):
+        for bad in [dict(highlight=[True]), dict(added=[0]), dict(removed=[2]),
+                    dict(added=[1], removed=[1]), dict(language=[]), dict(html="x")]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.doc["pages"]["steps"]["blocks"] = [{"code": dict(text="x\n", **bad)}]
+                render(self.doc)
+
     def test_update(self):
         original = self.root/"original.html"
+        self.doc["pages"]["steps"]["blocks"].append({"code": {"language": "py", "text": "return 42"}})
         original.write_bytes(render(self.doc).encode("utf8"))
         patch = self.root/"patch.json"
         patch.write_text(json.dumps(dict(id="delivery", changes={"source":None,"title":"changed"})))
@@ -155,6 +191,8 @@ class GeneralTests(unittest.TestCase):
         blocks = self.read_candidate()
         self.assertEqual([next(iter(b)) for b in blocks], ["heading","list","table","code"])
         self.assertEqual(blocks[2]["table"]["rows"], [["c","d"]])
+        self.args.input.write_text("~~~python title\nreturn 42\n~~~")
+        self.assertEqual(self.read_candidate(), [{"code": {"language": "python", "text": "return 42\n"}}])
 
     @unittest.skipUnless(importlib.util.find_spec("openpyxl"), "optional openpyxl")
     def test_xlsx(self):

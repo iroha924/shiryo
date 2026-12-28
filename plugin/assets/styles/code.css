@@ -1,0 +1,15 @@
+.code code:has(.src-line){display:block;white-space:normal}
+.src-line{display:block;position:relative;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;min-height:1.75em;padding-left:6em}
+.src-line::before{content:attr(data-line);position:absolute;left:0;width:3.75em;text-align:right;white-space:pre;font-variant-numeric:tabular-nums;color:#d4c7bc;user-select:none}
+.src-line::after{content:attr(data-sign);position:absolute;top:0;left:4em;width:1.5em;text-align:center;font-weight:700;user-select:none}
+.src-line[data-sign="!"]{background:#ffe4a91a;box-shadow:inset 3px 0 #ffda90}
+.src-line[data-sign="+"]{background:#6defad14;box-shadow:inset 3px 0 #89ebbe}
+.src-line[data-sign="-"]{background:#ff928d18;box-shadow:inset 3px 0 #ffaea3}
+.tok-keyword{color:#ffbf9f;font-weight:700}
+.tok-string{color:#a9ebce}
+.tok-number{color:#c2d9ff}
+.tok-comment{color:#d6c7ba;font-style:italic}
+@media print{
+ .src-line::before,.src-line span{color:inherit}
+ .src-line[data-sign]{box-shadow:none;background:none}
+}

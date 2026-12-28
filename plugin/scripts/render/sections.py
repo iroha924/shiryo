@@ -4,6 +4,7 @@ import re
 from html import escape
 from urllib.parse import urlsplit
 
+from render.code import code_html
 from render.plots import plot
 from render.tables import data_table
 from render.charts import COLORS, ICONS, table, tip
@@ -146,7 +147,8 @@ def panels(kind, values, destinations=None):
     return f'<{tag} class="{kind}">' + "".join(parts) + f'</{tag}>'
 
 
-def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None, images=False):
+def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None,
+          images=False, snippets=False):
     allowed = "heading text note code list table chart source"
     if modern:
         allowed += " cards columns comparison timeline"
@@ -160,13 +162,17 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
     if key in ("cards", "columns", "timeline"):
         return panels(key, value, destinations)
     if modern and key == "code":
-        text(value)
+        if snippets and isinstance(value, dict):
+            content = code_html(value)
+        else:
+            text(value)
+            content = escape(value)
         return ('<div class="snippet"><div class="tools"><span role="status"></span>'
                 '<button type="button" class="copy"><svg width="16" height="16" viewBox="0 0 24 24" '
                 'fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
                 '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3V15H5"/>'
                 '</svg>コピー</button></div>'
-                f'<pre class="code"><code>{escape(value)}</code></pre></div>')
+                f'<pre class="code"><code>{content}</code></pre></div>')
     if key == "image":
         alt = escape(value["alt"])
         caption = escape(value.get("caption", ""))
@@ -217,8 +223,12 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
     return f'<{tag} class="{key}">{escape(value)}</{tag}>'
 
 
-def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False, images=False):
-    return '<article class="box content">' + "".join(block(b, modern, destinations, icon, expanded, diagram, i if tables else None, images) for i, b in enumerate(page["blocks"])) + '</article>'
+def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False,
+              images=False, snippets=False):
+    content = "".join(block(item, modern, destinations, icon, expanded, diagram,
+                            index if tables else None, images, snippets)
+                      for index, item in enumerate(page["blocks"]))
+    return f'<article class="box content">{content}</article>'
 
 
 def revision_html(entries, themed=False, has_font=False, images=False):

@@ -85,7 +85,11 @@ def markdown(value, notes):
         if kind in ("heading_open", "paragraph_open"):
             result.append({"heading" if kind == "heading_open" else "text":tokens[i+1].content})
         elif kind in ("fence", "code_block") and token.content.strip():
-            result.append({"code":token.content})
+            info = token.info.split(maxsplit=1)
+            if info and len(info[0]) <= 64:
+                result.append({"code": {"text": token.content, "language": info[0]}})
+            else:
+                result.append({"code": token.content})
         elif kind == "bullet_list_open":
             items = []
             for j in range(i+1,len(tokens)):

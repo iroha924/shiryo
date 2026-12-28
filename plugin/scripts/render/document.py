@@ -13,8 +13,9 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.10.1"
-RESIZABLE = (GENERATOR,)
+GENERATOR = "1.11.0"
+CODE = (GENERATOR,)
+RESIZABLE = ("1.10.1",) + CODE
 SEARCH = ("1.10.0",) + RESIZABLE
 IMAGES = ("1.9.5",) + SEARCH
 TABLES = ("1.9.4",) + IMAGES
@@ -231,9 +232,15 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extra = asset("styles/sections.css")
         for index, (key, page) in enumerate(doc.get("pages", {}).items()):
             body = page_html(page, modern, destinations - {key} if interactive else None, generator in FONT_VERSIONS,
-                             generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES, generator in IMAGES)
+                             generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES,
+                             generator in IMAGES, generator in CODE)
             icon = page_icon(page) if modern else (3, 4, 11, 0)[index % 4]
             pages.append((key, page["label"], icon, body))
+        if generator in CODE and any(
+            isinstance(block.get("code"), dict)
+            for page in doc.get("pages", {}).values() for block in page["blocks"]
+        ):
+            extra += asset("styles/code.css")
         if "revision" in doc:
             body = revision_html(doc["revision"], generator in MODES, generator in FONT_VERSIONS, generator in IMAGES)
             if interactive:
