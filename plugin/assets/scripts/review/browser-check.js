@@ -2,7 +2,12 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8','1.11.9','1.11.10','1.11.11','1.11.12','1.11.13','1.11.14','1.11.15','1.11.16','1.11.17','1.11.18','1.11.19','1.11.20'].includes(version)
+  const since = first => {
+    const [a, b] = [version, first].map(value => value.split('.').map(Number))
+    const at = a.findIndex((part, index) => part !== b[index])
+    return at < 0 || a[at] > b[at]
+  }
+  const searchable = since('1.10.0')
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -127,6 +132,9 @@ async function measure(window) {
       if (count() !== Math.min(25, data.rows.length) || !original()) failures.push(section + ' table reset')
     }
     if (document.documentElement.scrollWidth > document.documentElement.clientWidth) failures.push(section + ' overflow')
+    // Line icons are drawn by their stroke; a fill turns them into a dark blot.
+    if (since('1.11.21') && [...panel.querySelectorAll('h2 .icon,h3 .icon')].some(icon => window.getComputedStyle(icon).fill !== 'none'))
+      failures.push(section + ' filled icon')
     for (const link of panel.querySelectorAll('.jump')) {
       link.click()
       if (tabs.find(t=>t.getAttribute('aria-selected')==='true')?.dataset.section !== link.hash.slice(1)) {
@@ -218,8 +226,7 @@ async function measure(window) {
       if (viewer) {
         choices[0].click()
         // From 1.11.13 the heading stays on the diagram tab, so a tall figure starts below the fold.
-        const headed = searchable && !/^1\.(10\.\d+|11\.([0-9]|1[0-2]))$/.test(version)
-        if (id || headed) viewer.scrollIntoView({block:'center',behavior:'instant'})
+        if (id || since('1.11.13')) viewer.scrollIntoView({block:'center',behavior:'instant'})
         if (!visible(viewer) || viewer.querySelectorAll('figure:not([hidden])').length!==1) failures.push('viewer bounds')
         const link = viewer.querySelector('.tools a')
         if (!link || link.target!=='_blank' || !link.relList.contains('noopener') || !visible(link)) failures.push('new tab')

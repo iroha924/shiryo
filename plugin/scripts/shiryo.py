@@ -11,6 +11,7 @@ from core import images
 from core.storage import write_complete
 from render.sections import keys
 from review.checks import harness, identity, verify
+from review.screens import inspect_screens
 from core.fonts import embedded, check_chars
 from core.model import DEFAULT_FONT, require, validate
 from render.cases import withhold
@@ -320,6 +321,8 @@ def run(args):
         else:
             require(not args.patch, "--patch requires --original")
         result["status"] = "verified"
+        if getattr(args, "screens", None):
+            result["screens"] = inspect_screens(args.screens, raw, fingerprint(raw))
     else:
         if draft is not None:
             require(draft == doc, "draft changed")
@@ -329,22 +332,25 @@ def run(args):
         html = render(doc, bundle=bundle, previous=previous_chars, images=assets)
         require(load_report(html) == doc, "round-trip failed")
         result["status"] = "draft"
-        if args.finish or args.browser or args.brief or args.source:
+        screens = getattr(args, "screens", None)
+        if args.finish or args.browser or screens or args.brief or args.source:
             require(args.brief and args.source, "provide --brief and --source")
             review_id = identity(args, raw, patch_raw, html)
             result["review_id"] = review_id
             if args.finish:
-                draft, screens, review = args.finish
+                draft, measured, review = args.finish
                 require(read(draft) == html, "draft changed")
                 verdict = decode(read(review))
                 sections = keys(doc)
-                verify(review_id, sections, decode(read(screens)), verdict)
+                verify(review_id, sections, decode(read(measured)), verdict)
                 result.update(status="reviewed", review=verdict["summary"], sections=sections)
             elif args.browser:
                 publish(args.browser, harness(html, review_id))
                 result["browser"] = args.browser.resolve().as_uri()
         publish(args.output, html)
         result["output"] = str(args.output)
+        if screens:
+            result["screens"] = inspect_screens(screens, html, review_id)
     return result
 
 
@@ -372,11 +378,14 @@ def main():
             cmd.add_argument("--brief", type=Path)
             cmd.add_argument("--source", action="append", type=Path)
             stage = cmd.add_mutually_exclusive_group()
+            stage.add_argument("--screens", type=Path, metavar="NEW_FOLDER",
+                               help="run the screen and print checks in an installed Chrome or Edge")
             stage.add_argument("--browser", type=Path, metavar="CHECK_HTML")
             stage.add_argument("--finish", nargs=3, type=Path, metavar=("DRAFT", "SCREENS", "REVIEW"))
         if action == "check":
             cmd.add_argument("--original", type=Path)
             cmd.add_argument("--patch", type=Path)
+            cmd.add_argument("--screens", type=Path, metavar="NEW_FOLDER")
     try:
         print(json.dumps(run(parser.parse_args()), ensure_ascii=False, indent=2))
     except (OSError, ValueError, RecursionError, OverflowError) as exc:

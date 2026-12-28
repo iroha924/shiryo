@@ -2075,6 +2075,27 @@ def check_samples(browser, folder):
     print("samples ok")
 
 
+def check_screens(browser, folder):
+    """The shipped command runs the same check in an installed browser and closes what it opened."""
+    from render.document import asset
+    from review.chrome import Chrome, installed
+    from review.screens import inspect_screens
+    path = installed() or Path(browser.browser_type.executable_path)
+    html = render(json.loads(asset("examples/general.json")))
+    good = inspect_screens(folder / "画面 1", html, "id", path)
+    require(good["status"] == "pass" and good["pictures"]["count"] == 12, f"screens {good}")
+    require(json.loads(Path(good["result"]).read_text(encoding="utf8"))["review_id"] == "id", "screens review id")
+    require(Path(good["pdf"]).read_bytes().startswith(b"%PDF"), "screens print")
+    wide = html.replace("</head>", "<style>#report{min-width:1500px}</style></head>", 1)
+    bad = inspect_screens(folder / "画面 2", wide, "id", path)
+    require(bad["status"] == "fail" and bad["failures"][0]["width"] == 1024, f"screens missed an overflow {bad}")
+    with Chrome(path, 30) as chrome:
+        home = Path(chrome.home)
+        require(home.is_dir(), "temporary profile")
+    require(not home.exists(), "temporary profile was left behind")
+    print("screens ok")
+
+
 def check_resume(browser, folder):
     """Returning to a chapter continues where it was left, without moving the tabs or changing its table."""
     rows = [[f"Q-{i:03}", ("規定", "手続き")[i % 2], str(i * 7 % 101)] + ["値" * 12] * 8 for i in range(200)]
@@ -2489,6 +2510,7 @@ def verify_browser():
             check_resume(browser, Path(tmp))
             check_map_names(browser, Path(tmp))
             check_samples(browser, Path(tmp))
+            check_screens(browser, Path(tmp))
             check_changes(browser, Path(tmp))
             check_one_sided(browser, Path(tmp))
             check_present(browser, Path(tmp))

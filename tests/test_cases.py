@@ -398,6 +398,8 @@ class CaseTests(unittest.TestCase):
                          "01545df950876be9f8162b24af0f64b67f92a210bfcaf89e97cd7582317ac4aa")
         self.assertEqual(hashlib.sha256(render(linked, "1.11.19").encode()).hexdigest(),
                          "510cebc885025d81b94f06d830bb7be4c7bb4b066a5af081c4c1455fbc34f80e")
+        self.assertEqual(hashlib.sha256(render(linked, "1.11.20").encode()).hexdigest(),
+                         "0d00d4984662e35a7b5ecd3c7b6a49404b6a9d8edcb64ccf95f8e405517f37e7")
         with self.assertRaisesRegex(ValueError, "1.11.15"):
             render(report([case("a", "correct")], methods=["x"], withheld=[dict(verdicts=["wrong"], count=1)]), "1.11.14")
         with self.assertRaisesRegex(ValueError, "1.11.14"):

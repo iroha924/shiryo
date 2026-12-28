@@ -21,8 +21,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.20"
-SETTLED = (GENERATOR,)
+GENERATOR = "1.11.21"
+OUTLINED = (GENERATOR,)
+SETTLED = ("1.11.20",) + OUTLINED
 PRESENT = ("1.11.19",) + SETTLED
 CHANGES = ("1.11.18",) + PRESENT
 REVIEWED = ("1.11.17",) + CHANGES
@@ -773,6 +774,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             extra += "@media screen{#report .viewer .changes li > b{place-content:center;text-align:center;line-height:1}}"
     if generator in PLOTS:
         extra += asset("styles/plots.css")
+        if generator in OUTLINED:
+            # The colour for chart labels also filled the icon in the chart heading.
+            extra += ".plot h2 .icon{fill:none}"
     if generator in ROUTED and (diagram_kinds or doc.keys() & {"flow", "network", "sequence"}):
         extra += asset("styles/drafting.css")
     if routed:
