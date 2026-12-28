@@ -217,7 +217,9 @@ async function measure(window) {
       }
       if (viewer) {
         choices[0].click()
-        if (id) viewer.scrollIntoView({block:'center',behavior:'instant'})
+        // From 1.11.13 the heading stays on the diagram tab, so a tall figure starts below the fold.
+        const headed = searchable && !/^1\.(10\.\d+|11\.([0-9]|1[0-2]))$/.test(version)
+        if (id || headed) viewer.scrollIntoView({block:'center',behavior:'instant'})
         if (!visible(viewer) || viewer.querySelectorAll('figure:not([hidden])').length!==1) failures.push('viewer bounds')
         const link = viewer.querySelector('.tools a')
         if (!link || link.target!=='_blank' || !link.relList.contains('noopener') || !visible(link)) failures.push('new tab')

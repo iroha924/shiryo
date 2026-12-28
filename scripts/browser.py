@@ -2059,6 +2059,22 @@ def check_map_names(browser, folder):
     print("map names ok")
 
 
+def check_samples(browser, folder):
+    """The bundled input examples pass the same screen check that a finished report must pass."""
+    from render.document import asset
+    for name in ("general", "example"):
+        path = folder / f"sample-{name}.html"
+        path.write_text(harness(render(json.loads(asset(f"examples/{name}.json"))), name), encoding="utf8")
+        with browser.new_context(offline=True) as context:
+            page = context.new_page()
+            page.goto(path.as_uri())
+            page.wait_for_function("document.querySelector('pre').textContent !== '検査中'", timeout=60000)
+            screens = json.loads(page.locator("pre").text_content())["screens"]
+            failed = [(screen["width"], screen["failures"]) for screen in screens if screen["failures"]]
+            require(len(screens) == 7 and not failed, f"sample {name} {failed}")
+    print("samples ok")
+
+
 def check_resume(browser, folder):
     """Returning to a chapter continues where it was left, without moving the tabs or changing its table."""
     rows = [[f"Q-{i:03}", ("規定", "手続き")[i % 2], str(i * 7 % 101)] + ["値" * 12] * 8 for i in range(200)]
@@ -2472,6 +2488,7 @@ def verify_browser():
             check_drill(browser, Path(tmp))
             check_resume(browser, Path(tmp))
             check_map_names(browser, Path(tmp))
+            check_samples(browser, Path(tmp))
             check_changes(browser, Path(tmp))
             check_one_sided(browser, Path(tmp))
             check_present(browser, Path(tmp))

@@ -1,7 +1,7 @@
 ## 資料ごとの構成
 
 - 読者の行動に合わせて章名と順番を決める。評価以外の例は [汎用資料の入力例](../../../assets/examples/general.json)。pages はIDをキーに label（24字以内）と blocks を持つ。予約IDは summary、graphs、diagrams、discussion、changes。既存タブ名は labels で変更。order は変更点を除く表示対象の全IDを一度ずつ並べる。要約は必須だが名前も位置も変えられる。
-- blocks は1件につき heading、text、note の文字列、code（文字列または下記のオブジェクト）、list の文字列配列、table（title、columns、rows はセルが文字列）、chart、diagram、math、paragraph、conditions、cases、source のいずれか1つ。文字列はそのまま表示し、HTMLや計算式として実行しない。chart は[汎用グラフ](charts.md)を参照。
+- blocks は1件につき heading、text、note の文字列、code（文字列または下記のオブジェクト）、list の文字列配列、table（title、columns、rows はセルが文字列）、chart、diagram、image、cards、columns、comparison、timeline、math、paragraph、conditions、cases、source のいずれか1つ。文字列はそのまま表示し、HTMLや計算式として実行しない。chart は[汎用グラフ](charts.md)を参照。
 - conditions は評価の条件を1〜2件の配列で書く。1件の形は[入力形式](input-format.md)の evaluation.conditions と同じで、見出しになる name（32字以内）を加える。evaluation を使わない評価や、1回だけの評価に使う。
 - cases は評価した質問を1問ずつ並べ、期待回答、回答、判定、理由を開いて確認できる。原稿に質問ごとの結果があるときに使い、書き方は[質問ごとの結果](cases.md)を読む。
 - 根拠は主張のすぐ後ろに source（label、url）を置き、実際に確認したHTTPS URLだけを使う。外部リンクはクリック時に開く。社内資料の共有範囲を確認し、非公開URLや認証情報を入れない。
