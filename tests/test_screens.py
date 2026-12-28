@@ -41,6 +41,14 @@ class TestScreens(unittest.TestCase):
         args.output = root / "second.html"
         with self.assertRaises(FileExistsError):
             run(args)
+        self.assertFalse(args.output.exists())
+        args.output, args.screens = root / "draft.html", root / "again"
+        with self.assertRaises(FileExistsError):
+            run(args)
+        self.assertFalse(args.screens.exists())
+        args.output = root / "second.html"
+        with patch("review.screens.installed", return_value=None):
+            self.assertEqual(run(args)["screens"]["status"], "unavailable")
 
     if os.name != "nt":  # A script can stand in for the browser only here; the checks do not allow skipped tests.
         def test_broken_browser_is_unavailable(self):
@@ -55,6 +63,7 @@ class TestScreens(unittest.TestCase):
                 self.assertEqual(list(self.root.glob("shiryo-browser-*")), [])
 
     def test_missing_program_is_unavailable(self):
+        (self.root / "screens").mkdir()
         result = inspect_screens(self.root / "screens", "<html></html>", "id", self.root / "missing")
         self.assertEqual(result["status"], "unavailable")
 

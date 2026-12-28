@@ -2084,10 +2084,13 @@ def check_samples(browser, folder):
 def check_screens(browser, folder):
     """The shipped command runs the same check in an installed browser and closes what it opened."""
     from render.document import asset
-    from review.chrome import Chrome, installed
+    from unittest.mock import patch
+    from review.chrome import Chrome, Unavailable, installed
     from review.screens import inspect_screens
     path = installed() or Path(browser.browser_type.executable_path)
     html = render(json.loads(asset("examples/general.json")))
+    for number in (1, 2, 3, 4):
+        (folder / f"画面 {number}").mkdir()
     good = inspect_screens(folder / "画面 1", html, "id", path)
     require(good["status"] == "pass" and good["pictures"]["count"] == 12, f"screens {good}")
     require(json.loads(Path(good["result"]).read_text(encoding="utf8"))["review_id"] == "id", "screens review id")
@@ -2095,6 +2098,13 @@ def check_screens(browser, folder):
     wide = html.replace("</head>", "<style>#report{min-width:1500px}</style></head>", 1)
     bad = inspect_screens(folder / "画面 2", wide, "id", path)
     require(bad["status"] == "fail" and bad["failures"][0]["width"] == 1024, f"screens missed an overflow {bad}")
+    with patch("review.screens.photograph", side_effect=Unavailable("late")):
+        late = inspect_screens(folder / "画面 3", wide, "id", path)
+    require(late["status"] == "fail" and late["pictures_missing"] == "late" and Path(late["result"]).is_file(),
+            f"screens lost a finished check {late}")
+    broken = html.replace('id="shiryo-data"', 'id="missing-data"', 1)
+    stopped = inspect_screens(folder / "画面 4", broken, "id", path)
+    require(stopped["status"] == "fail" and "stopped" in stopped["reason"], f"screens on a broken page {stopped}")
     with Chrome(path, 30) as chrome:
         home = Path(chrome.home)
         require(home.is_dir(), "temporary profile")

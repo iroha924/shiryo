@@ -322,6 +322,7 @@ def run(args):
             require(not args.patch, "--patch requires --original")
         result["status"] = "verified"
         if getattr(args, "screens", None):
+            args.screens.mkdir()
             result["screens"] = inspect_screens(args.screens, raw, fingerprint(raw))
     else:
         if draft is not None:
@@ -347,7 +348,15 @@ def run(args):
             elif args.browser:
                 publish(args.browser, harness(html, review_id))
                 result["browser"] = args.browser.resolve().as_uri()
-        publish(args.output, html)
+        if screens:
+            # Refuse a used folder before the draft exists, so that a failed command leaves nothing to clean up.
+            screens.mkdir()
+        try:
+            publish(args.output, html)
+        except BaseException:
+            if screens:
+                screens.rmdir()
+            raise
         result["output"] = str(args.output)
         if screens:
             result["screens"] = inspect_screens(screens, html, review_id)

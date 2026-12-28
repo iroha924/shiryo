@@ -23,9 +23,9 @@ Windows の PowerShell では python3 -B を py -3 -X utf8 -B に置き換える
 
 report から呼ばれた場合は、下書きを作ったときの screens の結果を使う。レビュー単独なら check に `--screens "$work/screens"` を加える。7サイズと印刷を自動で検査し、章ごとの画像と印刷の PDF も保存する。
 
-- pass: 結果と画像を次の独立レビューに渡す。
-- fail: failures と not_printed を直すべき問題として報告する。別の方法で合格を取り直さない。
-- unavailable: [手で行う表示検査](references/browser.md)に従う。Codex の制限付き環境ではブラウザが起動しないので、先に、制限の外で同じコマンドを実行する承認を求める。会社の管理で禁止されている場合は回避しない。
+- pass: 結果と画像を次の独立レビューに渡す。pictures_missing があれば画像が足りないので、screens のフォルダーの report.html を手で開いて見る。
+- fail: failures、not_printed、reason を直すべき問題として報告する。別の方法で合格を取り直さない。
+- unavailable: [手で行う表示検査](references/browser.md)に従う。Codex の制限付き環境ではブラウザが起動しないので、先に、制限の外で実行する承認を求める。やり直すときは、最初の下書きと screens を残し、出力と --screens の両方を未使用のパスに替えて同じ引数で実行する。以後は新しい方だけを使う。会社の管理で禁止されている場合は回避しない。
 
 ## 3. 独立レビュー
 
