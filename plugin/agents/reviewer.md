@@ -31,7 +31,7 @@ review_id、依頼文、元資料、inspect と check の結果、表示検査�
 
 ## 返すもの
 
-次の JSON だけを返す。前後に文章を付けない。status は pass、fail、unverified のいずれか。未解決の指摘が一つでもあれば findings に「章または ID、該当箇所、根拠、必要な修正」を書き、全体の status を fail にする。evidence には、確かめた章や画面の幅を具体的に書く。
+次の JSON だけを返す。前後に文章を付けない。status は pass、fail、unverified のいずれか。読み手が誤解する、読めない、元資料や依頼と食い違う問題は findings に「章または ID、該当箇所、根拠、必要な修正」を書き、全体の status を fail にする。好みの違いや、直さなくても正しく伝わる改善案は findings に入れず、summary の最後に「改善案」として書く。evidence には、確かめた章や画面の幅を具体的に書く。
 
 ```json
 {"review_id":"渡された ID","independent":true,"status":"unverified","sources_checked":false,"intent":{"status":"unverified","evidence":"依頼と章の対応"},"design":{"status":"unverified","evidence":"見た画面と判断"},"findings":[],"summary":"照合した根拠と結論"}

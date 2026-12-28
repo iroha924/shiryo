@@ -148,6 +148,8 @@ async function measure(window) {
         r.left >= -1 && r.right <= innerWidth+1
     }
     if (modern) {
+      // Working through a long table scrolls the page; the heading is judged from the top, where a chapter opens.
+      window.scrollTo({top:0, behavior:'instant'})
       const rail = document.getElementById('tabs')
       if (panel.getBoundingClientRect().top < rail.getBoundingClientRect().bottom-1 ||
           rail.scrollHeight > rail.clientHeight+1) failures.push(section+' heading obscured')

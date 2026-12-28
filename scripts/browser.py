@@ -2062,9 +2062,15 @@ def check_map_names(browser, folder):
 def check_samples(browser, folder):
     """The bundled input examples pass the same screen check that a finished report must pass."""
     from render.document import asset
-    for name in ("general", "example"):
+    docs = {name: json.loads(asset(f"examples/{name}.json")) for name in ("general", "example")}
+    # A table below a chart scrolls the page while it is checked.
+    docs["table"] = dict(version=1, id="table", title="推移", summary=dict(title="要約", text="本文"), pages=dict(share=dict(label="割合", blocks=[
+        {"heading": "割合の変化"}, {"chart": dict(kind="stacked", title="内訳", unit="件", labels=["6月", "7月", "8月"], series={"電話": [120, 95, 70], "メール": [80, 110, 140]})},
+        {"table": dict(title="月ごとの割合", columns=["月", "電話"], rows=[["6月", "60.0"], ["7月", "46.3"], ["8月", "33.3"]])},
+        {"note": "合計に対する割合。"}])))
+    for name, doc in docs.items():
         path = folder / f"sample-{name}.html"
-        path.write_text(harness(render(json.loads(asset(f"examples/{name}.json"))), name), encoding="utf8")
+        path.write_text(harness(render(doc), name), encoding="utf8")
         with browser.new_context(offline=True) as context:
             page = context.new_page()
             page.goto(path.as_uri())
