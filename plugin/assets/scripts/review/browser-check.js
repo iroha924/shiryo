@@ -53,6 +53,8 @@ async function measure(window) {
   if (ids.length !== new Set(ids).size) failures.push('Duplicate ID')
   for (const tab of tabs) {
     tab.click()
+    // A chapter seen before continues where it was left; pressing its tab again shows the start.
+    tab.click()
     const section = tab.dataset.section
     const panel = document.getElementById(tab.getAttribute('aria-controls'))
     if (!panel || panel.hidden || document.querySelectorAll('[role=tabpanel]:not([hidden])').length !== 1) {
