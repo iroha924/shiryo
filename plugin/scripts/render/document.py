@@ -15,11 +15,13 @@ from core.images import verify_assets
 from core import ASSETS
 from render.er import er
 from render.gantt import gantt
+from render.mindmap import mindmap
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.11"
-GANTT = (GENERATOR,)
+GENERATOR = "1.11.12"
+MINDMAP = (GENERATOR,)
+GANTT = ("1.11.11",) + MINDMAP
 ROUTED = ("1.11.10",) + GANTT
 SANKEY = ("1.11.9",) + ROUTED
 BUBBLE = ("1.11.8",) + SANKEY
@@ -182,6 +184,11 @@ def diagrams(doc, generator, identifier=None):
         hint = "棒の濃い部分は進捗、◆はマイルストーン、縦の破線は基準日。作業を選ぶと先行と後続を強調"
         parts.append(figure(12, data["title"], hint if "as_of" in data else hint.replace("、縦の破線は基準日", ""),
                             content, data["description"]))
+    if "mindmap" in doc:
+        data = doc["mindmap"]
+        content = mindmap(data)
+        parts.append(figure(12, data["title"], "名前を押すと根元からの経路と配下を強調。右の三角で枝を開閉、数字は隠れた項目数",
+                            content, data["description"]))
     if generator in VIEWERS:
         if identifier:
             prefix = f"fig-{identifier}-"
@@ -250,7 +257,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     diagram_ids = set()
 
     def inline_diagram(data):
-        fields(data, "id", "flow network sequence system er gantt")
+        fields(data, "id", "flow network sequence system er gantt mindmap")
         identifier = data["id"]
         require(isinstance(identifier, str) and ID.fullmatch(identifier), "invalid diagram id")
         require(identifier not in diagram_ids, "duplicate diagram id")
@@ -258,6 +265,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         for kind in ("system", "er"):
             require(kind not in data or generator in ROUTED, f"{kind} requires generator 1.11.10 or later")
         require("gantt" not in data or generator in GANTT, "gantt requires generator 1.11.11 or later")
+        require("mindmap" not in data or generator in MINDMAP, "mindmap requires generator 1.11.12 or later")
         diagram_ids.add(identifier)
         validate_diagram(data)
         return diagrams(data, generator, identifier)
@@ -268,7 +276,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     )
     diagram_kinds = {kind for page in doc.get("pages", {}).values() for block in page["blocks"]
                      if isinstance(block, dict) and isinstance(block.get("diagram"), dict) for kind in block["diagram"]}
-    routed = diagram_kinds & {"system", "er", "gantt"}
+    routed = diagram_kinds & {"system", "er", "gantt", "mindmap"}
     chart_kinds = [block["chart"].get("kind") for page in doc.get("pages", {}).values()
                    for block in page["blocks"] if isinstance(block, dict) and isinstance(block.get("chart"), dict)]
     require("sankey" not in chart_kinds or generator in SANKEY, "sankey requires generator 1.11.9 or later")
@@ -415,10 +423,17 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                         require(viewer.count(old) == 1, "unexpected viewer runtime")
                         viewer = viewer.replace(old, new)
                 js += viewer
-                if routed:
-                    js += asset("scripts/routes.js")
+                if routed - {"mindmap"}:
+                    runtime = asset("scripts/routes.js")
+                    if "mindmap" in routed:
+                        # A mind map follows whole branches instead of single routes.
+                        require(runtime.count("'.flow.routed'") == 1, "unexpected route runtime")
+                        runtime = runtime.replace("'.flow.routed'", "'.flow.routed:not(.mind)'")
+                    js += runtime
                 if "gantt" in diagram_kinds:
                     js += asset("scripts/gantt.js")
+                if "mindmap" in diagram_kinds:
+                    js += asset("scripts/mindmap.js")
             else:
                 js += asset("legacy/viewer-1.8.js")
         else:
@@ -450,6 +465,19 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             marker = "    if(el.closest('.sheet')"
             require(search.count(marker) == 1, "unexpected search runtime")
             search = search.replace(marker, asset("scripts/confusion-search.js") + "\n" + marker)
+        if "mindmap" in diagram_kinds:
+            for old, new in {
+                "    if(el.closest('.sheet')": asset("scripts/mindmap-search.js")+"    if(el.closest('.sheet')",
+                "  let el=node.nodeType===3?node.parentElement:node\n":
+                    "  let el=node.nodeType===3?node.parentElement:node\n"
+                    "  if(el.matches('.mind-label')){\n"
+                    "   const request={node:el.parentElement.dataset.node}\n"
+                    "   el.ownerSVGElement.dispatchEvent(new CustomEvent('shiryo-find',{detail:request}))\n"
+                    "   if(request.undo)actions.push(request.undo)\n"
+                    "  }\n",
+            }.items():
+                require(search.count(old) == 1, "unexpected search runtime")
+                search = search.replace(old, new)
         if has_math:
             extra += asset("styles/formulas.css")
             js += "\n" + asset("scripts/formulas.js")
@@ -483,6 +511,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extra += asset("styles/er.css")
     if "gantt" in diagram_kinds:
         extra += asset("styles/gantt.css")
+    if "mindmap" in diagram_kinds:
+        extra += asset("styles/mindmap.css")
     if "confusion" in chart_kinds:
         extra += asset("styles/confusion.css")
     if "sankey" in chart_kinds:

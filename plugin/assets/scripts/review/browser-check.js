@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8','1.11.9','1.11.10','1.11.11'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8','1.11.9','1.11.10','1.11.11','1.11.12'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -175,7 +175,7 @@ async function measure(window) {
         for (const edge of viewer.querySelectorAll('.flow-edge')) {
           const path = edge.querySelector('.route')
           if (edge.querySelector('use')?.getAttribute('href') !== '#'+path.id ||
-              !edge.closest('.er') && !window.getComputedStyle(path).markerEnd.includes('#fig-'+id+'-arrow'))
+              !edge.closest('.er,.mind') && !window.getComputedStyle(path).markerEnd.includes('#fig-'+id+'-arrow'))
             failures.push(id+' arrow reference')
         }
       }
@@ -204,7 +204,7 @@ async function measure(window) {
           if (system) {
             const box = system.getBoundingClientRect()
             const list = figure.querySelector('.changes')
-            if (!list && !system.matches('.gantt')) failures.push('missing connection list')
+            if (!list && !system.matches('.gantt,.mind')) failures.push('missing connection list')
             if (box.width < frame.clientWidth*.9 && box.height < frame.clientHeight*.9 &&
                 parseFloat(window.getComputedStyle(label).fontSize)*label.getScreenCTM().a < 12.9)
               failures.push('fullscreen system size')
@@ -339,8 +339,13 @@ async function measure(window) {
     for (const node of panel.querySelectorAll('.flow-node')) {
       node.dispatchEvent(new MouseEvent('click', {bubbles:true}))
       const edges = [...node.closest('.flow').querySelectorAll('.flow-edge')]
-      if (!node.matches('.active[aria-pressed=true]') || edges.some(edge =>
-          edge.matches('.linked') !== [edge.dataset.from, edge.dataset.to].includes(node.dataset.node))) {
+      const linked = edge => {
+        if (!node.closest('.mind')) return [edge.dataset.from, edge.dataset.to].includes(node.dataset.node)
+        const path = id => node.ownerSVGElement.querySelector('[data-node='+id+']').getAttribute('aria-label') + ' / '
+        const own = path(node.dataset.node), end = path(edge.dataset.to)
+        return end.startsWith(own) && end !== own || own.startsWith(end)
+      }
+      if (!node.matches('.active[aria-pressed=true]') || edges.some(edge => edge.matches('.linked') !== linked(edge))) {
         failures.push('flow ' + node.dataset.node)
       }
       const scope = node.closest('.viewer') || panel
@@ -348,6 +353,7 @@ async function measure(window) {
       if (scope.querySelector('.flow-node.active')) failures.push('flow reset')
     }
     for (const text of panel.querySelectorAll('svg text')) {
+      if (text.closest('.mind-toggle[aria-expanded=true]')) continue
       const box = text.getBoundingClientRect()
       const svg = text.ownerSVGElement.getBoundingClientRect()
       if (box.left < svg.left-1 || box.right > svg.right+1 || box.bottom > svg.bottom+1 || box.top < svg.top-1) {

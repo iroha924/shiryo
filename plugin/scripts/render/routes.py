@@ -14,10 +14,8 @@ def units(value):
                .6 if unicodedata.east_asian_width(c) in ("Na", "H") else 1 for c in value)
 
 
-def wrap(name):
-    """Split a long name near its middle, preferring spaces and changes of script."""
-    if units(name) <= 9:
-        return [name]
+def breaks(name):
+    """Positions where a line may end: at spaces and changes of script, and between other characters."""
     natural, possible = [], []
     for i in range(1, len(name)):
         before, after = name[i-1], name[i]
@@ -28,6 +26,14 @@ def wrap(name):
             natural.append(i)
         elif not before.isascii():
             possible.append(i)
+    return natural, possible
+
+
+def wrap(name):
+    """Split a long name near its middle, preferring spaces and changes of script."""
+    if units(name) <= 9:
+        return [name]
+    natural, possible = breaks(name)
     fits = [i for i in natural if max(units(name[:i].rstrip()), units(name[i:])) <= 9]
     choices = fits or possible or natural
     if not choices:

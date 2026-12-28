@@ -124,6 +124,24 @@ def dense_gantt():
     return dict(title="全作業", description="上限の件数を確かめる架空の計画。", as_of="2027-03-15", tasks=tasks)
 
 
+def topic(name, *children):
+    return dict(name=name, children=[child if isinstance(child, dict) else dict(name=child) for child in children])
+
+
+MINDMAP = dict(title="検索基盤移行の検討範囲", description="架空の計画。認証は社内と社外で要件が異なるため、別々に決める。", root=topic("検索基盤の移行",
+    topic("社内利用", topic("認証", "SSO に統一", "退職者は当日中に停止"), topic("権限", "部署単位で閲覧を制限", "管理者の操作を記録"), "既存の検索条件を引き継ぐ"),
+    topic("社外公開", topic("認証", "API キーを発行", "有効期限は90日", "失効時の連絡手順"), topic("利用制限", "1分あたり600件", "超過時は429を返す")),
+    topic("データ移行", topic("索引", "再構築は夜間に実施", "旧索引を2週間残す"), "差分の検証方法", "切り戻しの判断基準"),
+    topic("運用", topic("監視", "応答時間", "索引の遅延"), "障害時の連絡先")))
+
+
+def dense_mindmap():
+    """Every limit at once: 60 items, five levels and 40-character names."""
+    return dict(title="全項目", description="上限の件数を確かめる架空の一覧。", root=topic("全体",
+        topic("長"*40, topic("二"*40, topic("三"*40, "四"*40))),
+        *[topic(f"分類{i}", *[f"項目{i}-{j}　確認する内容と担当を決める" for j in range(10)]) for i in range(5)]))
+
+
 SANKEY = dict(kind="sankey", title="受付から完了までの流れ", unit="件", stages=[
     [dict(name="受付")],
     [dict(name="窓口", reason="本人確認の書類を待っているため、5件を保留"), dict(name="オンライン")],
@@ -278,6 +296,11 @@ def samples(folder):
                 {"diagram": dict(id="gantt-wide", gantt=dict(title="長い工程名", description="表より長い工程名。", tasks=[
                     dict(id="first", name="調査", group="長"*24, start="2027-01-12", end="2027-01-13"),
                     dict(id="second", name="設計", group="長"*24, start="2027-01-14", end="2027-01-15")]))},
+            ]}
+            doc["pages"]["mindmap"] = {"label": "論点", "blocks": [
+                {"diagram": dict(id="map-scope", mindmap=MINDMAP)},
+                {"diagram": dict(id="map-all", mindmap=dense_mindmap())},
+                {"diagram": dict(id="map-one", mindmap=dict(title="1本", description="枝が1本の例。", root=topic("根元", "先端")))},
             ]}
         if key == "preview-g03":
             path = folder / "sample.png"
@@ -773,6 +796,122 @@ def check_gantt(page):
     page.keyboard.press("Escape")
 
 
+MAP_STATE = """el => ({
+    nodes: [...el.querySelectorAll('.mind .flow-node:not(.folded)')].map(node => {
+        const box = node.querySelector('rect').getBBox()
+        return [node.getAttribute('aria-label'), box.x, box.y, box.width, box.height]
+    }),
+    paths: [...el.querySelectorAll('.mind .flow-edge:not(.folded) .route')].map(path => path.getAttribute('d')).sort(),
+    height: el.querySelector('.mind').viewBox.baseVal.height,
+})"""
+
+
+def check_mindmap(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=mindmap]').click()
+    viewer = frame.locator('[data-diagram=map-scope]')
+    other = frame.locator('[data-diagram=map-all]')
+    state = lambda: viewer.evaluate(MAP_STATE)
+    names = lambda: [node[0] for node in state()["nodes"]]
+    button = lambda name: viewer.get_by_role("button", name=name, exact=True)
+    first, untouched = state(), other.evaluate(MAP_STATE)
+    everything = names()
+    root = MINDMAP["root"]["name"]
+
+    def paths(item, trail=()):
+        trail += (item["name"],)
+        return [" / ".join(trail)]+[path for child in item.get("children", []) for path in paths(child, trail)]
+
+    require(everything == paths(MINDMAP["root"]), f"mindmap items {everything}")
+    inside, outside = f"{root} / 社内利用 / 認証", f"{root} / 社外公開 / 認証"
+    toggle = lambda path: viewer.locator(f'.mind-toggle[aria-label^="{path} の下"]')
+    toggle(inside).click()
+    require(names() == [name for name in everything if not name.startswith(inside+" / ")], "mindmap closes one branch")
+    require(toggle(inside).get_attribute("aria-expanded") == "false" and
+            toggle(outside).get_attribute("aria-expanded") == "true", "mindmap same name")
+    require(toggle(inside).locator("text").text_content() == "2" and state()["height"] < first["height"], "mindmap closed count")
+    toggle(inside).press("Enter")
+    require(state() == first, "mindmap reopens")
+
+    # A selection inside a closed branch moves to that branch.
+    leaf = viewer.locator(f'.flow-node[aria-label="{inside} / SSO に統一"]')
+    leaf.click()
+    require(viewer.locator('.flow-edge.linked').count() == 3, "mindmap path")
+    before = toggle(inside).bounding_box()["y"]
+    toggle(inside).click()
+    require(abs(toggle(inside).bounding_box()["y"]-before) < 3, "mindmap keeps its place")
+    pressed = viewer.locator('.flow-node[aria-pressed=true]')
+    require(pressed.count() == 1 and pressed.get_attribute("aria-label") == inside, "mindmap selection moves")
+    require(viewer.locator('.flow-edge.linked:not(.folded)').count() == 2, "mindmap closed path")
+    pressed.press("ArrowRight")
+    require(state() == first and viewer.locator('.flow-edge.linked').count() == 4, "mindmap arrow opens")
+    pressed.press("ArrowLeft")
+    require(names() == [name for name in everything if not name.startswith(inside+" / ")], "mindmap arrow closes")
+    pressed.press("ArrowRight")
+    order = viewer.locator('.flow-edge').evaluate_all("edges => edges.map(edge => edge.matches('.linked'))")
+    require(order == sorted(order), "mindmap selected lines in front")
+    button("最上位だけ表示").click()
+    require(names() == [root]+[f'{root} / {item["name"]}' for item in MINDMAP["root"]["children"]], "mindmap top level")
+    require(viewer.locator('.flow-node[aria-pressed=true]').get_attribute("aria-label") == f"{root} / 社内利用", "mindmap selection top")
+    require(button("最上位だけ表示").is_disabled(), "mindmap collapse state")
+    page.keyboard.press("Escape")
+
+    # Search opens only what it needs, and Escape restores the closed branches.
+    closed = state()
+    frame.locator('#find-open').click()
+    frame.locator('#find-box input').fill("API キーを発行")
+    frame.locator('.find-list [data-hit]').first.wait_for()
+    require("社外公開 / 認証" in frame.locator('.find-list [data-hit] small').first.inner_text(), "mindmap search context")
+    page.keyboard.press("Enter")
+    require(viewer.locator('.find-hit').is_visible(), "mindmap search result")
+    require(toggle(outside).get_attribute("aria-expanded") == "true" and
+            toggle(f"{root} / 社内利用").get_attribute("aria-expanded") == "false", "mindmap search opens one path")
+    page.keyboard.press("Escape")
+    require(state() == closed, "mindmap search restore")
+
+    def settle(expected, name):
+        # The browser reports a media change on its next frame.
+        for _ in range(50):
+            if state() == expected:
+                return
+            page.wait_for_timeout(100)
+        raise ValueError(name)
+
+    # Printing always shows every item, then returns to the same screen.
+    page.emulate_media(media="print")
+    settle(first, "mindmap print")
+    require(viewer.locator('.mind-actions').is_hidden() and viewer.locator('.mind-toggle').first.is_hidden(), "mindmap print controls")
+    page.emulate_media(media="screen")
+    settle(closed, "mindmap print restore")
+    button("すべて開く").click()
+    require(state() == first and button("すべて開く").is_disabled(), "mindmap opens all")
+    require(other.evaluate(MAP_STATE) == untouched and not other.locator('.linked,.active,.dim').count(), "mindmap isolation")
+    require(frame.locator('[data-diagram=map-one] .mind-actions').count() == 0, "mindmap without branches")
+    page.mouse.move(0, 0)
+    failures = frame.evaluate("""() => {
+        const failures = []
+        for (const graph of document.querySelectorAll('.flow.mind')) {
+            const boxes = [...graph.querySelectorAll('.flow-node')].map(node => [node, node.querySelector('rect').getBBox()])
+            for (const [node, box] of boxes) {
+                const text = node.querySelector('text').getBBox()
+                if (text.x < box.x+4 || text.x+text.width > box.x+box.width-4 || text.y < box.y || text.y+text.height > box.y+box.height)
+                    failures.push('text ' + node.getAttribute('aria-label'))
+            }
+            for (const toggle of graph.querySelectorAll('.mind-toggle')) {
+                const matrix = toggle.transform.baseVal[0].matrix
+                for (const mark of toggle.querySelectorAll('rect')) {
+                    const x = matrix.e, y = matrix.f + Number(mark.getAttribute('y'))
+                    const w = Number(mark.getAttribute('width')), h = Number(mark.getAttribute('height'))
+                    if (boxes.some(([, b]) => x < b.x+b.width && b.x < x+w && y < b.y+b.height && b.y < y+h))
+                        failures.push('toggle ' + toggle.getAttribute('aria-label'))
+                }
+            }
+        }
+        return failures
+    }""")
+    require(not failures, f"mindmap overlaps {failures[:3]}")
+
+
 def check_system_print(page):
     page.frames[1].evaluate("""() => {
         for (const viewer of document.querySelectorAll('.viewer:has(.routed)')) {
@@ -911,7 +1050,8 @@ def check_full_screen(browser, folder):
         first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
         second=dict(label="全体", blocks=[{"diagram": dict(id="system-all", system=dense_system())}]),
         third=dict(label="データ", blocks=[{"diagram": dict(id="er-all", er=dense_er())}]),
-        fourth=dict(label="日程", blocks=[{"diagram": dict(id="gantt-plan", gantt=GANTT)}])))
+        fourth=dict(label="日程", blocks=[{"diagram": dict(id="gantt-plan", gantt=GANTT)}]),
+        fifth=dict(label="論点", blocks=[{"diagram": dict(id="map-scope", mindmap=MINDMAP)}])))
     path = folder / "full.html"
     path.write_text(render(doc), encoding="utf8")
     with browser.new_page(offline=True, viewport=dict(width=1920, height=1080)) as page:
@@ -978,6 +1118,13 @@ def check_full_screen(browser, folder):
             require(pressed == ([] if pinned is None else [pinned]), f"gantt selection after drag {pressed}")
         page.mouse.click(x, y)
         require(viewer.locator('.flow-node[aria-pressed=true]').count() == 1 and not errors, f"gantt click after drag {errors}")
+        page.goto(path.as_uri() + "#diagrams/item/map-scope/dark")
+        page.reload()
+        require(viewer.get_attribute("data-diagram") == "map-scope" and not viewer.locator('.folded').count(), "mindmap full screen")
+        viewer.locator('.mind-toggle').first.click()
+        require(viewer.locator('.flow-node.folded').count() == 7, "mindmap full screen close")
+        clipped = viewer.locator('.diagram').evaluate("el => el.scrollHeight > el.clientHeight+1 || el.scrollWidth > el.clientWidth+1")
+        require(not clipped and not errors, f"mindmap full screen bounds {errors}")
     print("full screen ok")
 
 
@@ -1046,6 +1193,7 @@ def verify_browser():
                         check_system(page)
                         check_er(page)
                         check_gantt(page)
+                        check_mindmap(page)
                     if path.stem.startswith("preview-g03-"):
                         check_table_resize(page)
                         require(not errors, f"{path.stem}: {errors}")
