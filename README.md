@@ -89,6 +89,14 @@ codex plugin add shiryo@shiryo
 
 更新後はアプリを再起動します。
 
+## 確認した環境と制約
+
+- 作成と表示を確かめたのは、macOS と Chromium（Chrome や Edge の土台になっているブラウザ）です。
+- Windows は、以前の版を自動検査で確かめたところまでです。最新の版と、実際の Windows の PC では未確認です。
+- Safari と Firefox での表示、紙への印刷、プロジェクターでのプレゼンは未確認です。
+- PC の画面向けです。スマートフォンには対応していません。
+- 1つの資料に入れられるのは、表が1つにつき5,000行まで、質問ごとの結果が1,000問まで、画像が20枚までです。
+
 ## 開発
 
-進め方は [AGENTS.md](AGENTS.md)、今後の予定は [ROADMAP.md](ROADMAP.md)、次の作業は [tasks.md](tasks.md) にあります。
+進め方は [AGENTS.md](AGENTS.md) にあります。

@@ -1,5 +1,4 @@
 import json
-import re
 import subprocess
 import sys
 import unittest
@@ -13,27 +12,6 @@ from check_release import inventory, development, files
 
 
 class MaintainerTests(unittest.TestCase):
-    def test_handoff(self):
-        tasks = (dev.ROOT / "tasks.md").read_text(encoding="utf8")
-        header = tasks.split("## 開発環境と配布", 1)[0]
-        entries = re.findall(r"^- \[([ x])\] (\S+) ", tasks, re.M)
-        self.assertTrue(entries)
-        self.assertEqual(len(entries), len({key for _, key in entries}), "duplicate task ID")
-        remaining = [key for state, key in entries if state == " "]
-        examples = re.findall(r"^- \[ \] (\S+) [^\n]+\n  - \S", tasks, re.M)
-        self.assertEqual(examples, remaining, "give each open task a verification example")
-        links = re.findall(r"^次の作業は \[([^\]]+)\]\(#([^)]+)\)", header, re.M)
-        self.assertEqual([key for key, _ in links], remaining[:1], "update the next task in tasks.md")
-        for key, anchor in links:
-            marker = f'<a id="{anchor}"></a>'
-            self.assertEqual(tasks.count(marker), 1, anchor)
-            section = tasks.split(marker)[1].split('<a id="', 1)[0]
-            self.assertIn(f"- [ ] {key} ", section)
-        for host in (".claude", ".agents"):
-            skill = (dev.ROOT / host / "skills/shiryo-dev/SKILL.md").read_text(encoding="utf8")
-            for source in ("ROADMAP.md", "tasks.md"):
-                self.assertIn(source, skill, host)
-
     def test_stable_versions(self):
         self.assertEqual(dev.next_version("1.9.8", "minor"), "1.10.0")
         self.assertEqual(dev.next_version("1.10.0", "patch"), "1.10.1")
