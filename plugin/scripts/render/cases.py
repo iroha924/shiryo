@@ -3,16 +3,17 @@ import re
 import unicodedata
 from html import escape
 
+from render.conditions import LABELS, compare as differ
 from core.model import array, count, fields, names, require, text
 
 VERDICTS = dict(correct="正答", wrong="誤答", pending="未判定", excluded="除外")
 MARKS = dict(correct="○", wrong="×", pending="…", excluded="―")
-CHANGES = dict(improved="改善", worsened="悪化", right="どちらも正答", wrong="どちらも誤答", unjudged="比べられない")
+CHANGES = dict(common="共通", improved="改善", worsened="悪化", right="どちらも正答", wrong="どちらも誤答", unjudged="比べられない", first="", second="")
 PAIRS = {("wrong", "correct"): "improved", ("correct", "wrong"): "worsened", ("correct", "correct"): "right", ("wrong", "wrong"): "wrong"}
 MISSING = '<span class="unrecorded">未記録</span>'
 
 
-def check_case(row, methods):
+def check_case(row, methods, sided=False):
     fields(row, "id question results", "area expected")
     text(row["id"], 32)
     require(row["id"] == row["id"].strip() and row["id"].isprintable(), "id has surrounding spaces or control characters")
@@ -21,7 +22,12 @@ def check_case(row, methods):
         text(row["area"], 24)
     if "expected" in row:
         text(row["expected"], 20000)
-    for result in array(row["results"], len(methods), len(methods)):
+    results = array(row["results"], len(methods), len(methods))
+    require(not sided or len(methods) == 2 and any(result is not None for result in results) or None not in results,
+            "only one of two results can be null")
+    for result in results:
+        if sided and result is None:
+            continue
         fields(result, "verdict", "answer reason")
         require(isinstance(result["verdict"], str) and result["verdict"] in VERDICTS, "verdict must be one of "+", ".join(VERDICTS))
         # An empty string is a real, empty answer; leave the key out when nothing was recorded.
@@ -31,11 +37,11 @@ def check_case(row, methods):
             text(result["reason"], 4000)
 
 
-def check_rows(rows, methods):
+def check_rows(rows, methods, sided=False):
     seen = set()
     for i, row in enumerate(rows, 1):
         try:
-            check_case(row, methods)
+            check_case(row, methods, sided)
         except ValueError as error:
             raise ValueError(f"case {row.get('id', i) if isinstance(row, dict) else i}: {error}") from None
         require(row["id"] not in seen, f"duplicate case id: {row['id']}")
@@ -75,6 +81,30 @@ def strings(value, path=""):
         yield path, squeeze(value)
 
 
+def combine(runs):
+    """Match the questions of two runs by id. Different questions under one id cannot be compared."""
+    merged = {}
+    for side, rows in enumerate(array(runs, 2, 2)):
+        for i, row in enumerate(array(rows, 1, 1000), 1):
+            fields(row, "id question verdict", "area expected answer reason private")
+            text(row["id"], 32)
+            require(isinstance(row.get("private", False), bool), "case private must be true or false")
+            result = {key: row[key] for key in ("verdict", "answer", "reason") if key in row}
+            shared = {key: row[key] for key in ("id", "area", "question", "expected") if key in row}
+            known = merged.setdefault(row["id"], dict(shared, results=[None, None]))
+            require(known["results"][side] is None, f"duplicate case id: {row['id']}")
+            for key, label in dict(question="質問文", expected="期待回答", area="分野").items():
+                if key in shared and key in known:
+                    same = isinstance(shared[key], str) and isinstance(known[key], str) and squeeze(shared[key]) == squeeze(known[key])
+                    require(same, f"case {row['id']}: {label}が2回で違います。同じ質問として比べてよいか確認してください")
+            known.update({key: value for key, value in shared.items() if key not in known})
+            known["results"][side] = result
+            # Text that one run keeps private must not come back through the other.
+            if row.get("private"):
+                known["private"] = True
+    return list(merged.values())
+
+
 def withhold(doc):
     """Replace private cases with anonymous counts before anything is rendered or embedded."""
     pages = doc.get("pages")
@@ -87,23 +117,27 @@ def withhold(doc):
         blocks = []
         for block in page["blocks"]:
             data = block.get("cases") if isinstance(block, dict) else None
+            if isinstance(data, dict) and "runs" in data:
+                require("rows" not in data, "use either runs or rows")
+                data = dict({key: value for key, value in data.items() if key != "runs"}, rows=combine(data["runs"]))
+                block = dict(block, cases=data)
             rows = data.get("rows") if isinstance(data, dict) else None
             if isinstance(rows, list) and any(isinstance(row, dict) and "private" in row for row in rows):
                 methods, linked = compared(data, doc.get("evaluation"))
                 for row in rows:
                     require(isinstance(row, dict) and isinstance(row.get("private", False), bool), "case private must be true or false")
                 clean = [{key: value for key, value in row.items() if key != "private"} for row in rows]
-                check_rows(clean, methods)
+                check_rows(clean, methods, True)
                 hidden = [new for row, new in zip(rows, clean) if row.get("private")]
                 private += hidden
                 groups = {}
                 for item in array(data.get("withheld", []), 0, 1000):
-                    check_withheld(item, methods)
+                    check_withheld(item, methods, True)
                     key = (item.get("area"), *item["verdicts"])
                     groups[key] = groups.get(key, 0) + item["count"]
                 for row in hidden:
                     require(not linked or "area" in row, f"case {row['id']}: area is required to compare with evaluation")
-                    key = (row["area"] if linked else None, *(answer["verdict"] for answer in row["results"]))
+                    key = (row["area"] if linked else None, *(answer and answer["verdict"] for answer in row["results"]))
                     groups[key] = groups.get(key, 0) + 1
                 data = dict(data, rows=[new for row, new in zip(rows, clean) if not row.get("private")])
                 if groups:
@@ -126,10 +160,12 @@ def withhold(doc):
     return result
 
 
-def check_withheld(item, methods):
+def check_withheld(item, methods, sided=False):
     fields(item, "verdicts count", "area")
-    for key in array(item["verdicts"], len(methods), len(methods)):
-        require(isinstance(key, str) and key in VERDICTS, "invalid withheld verdict")
+    verdicts = array(item["verdicts"], len(methods), len(methods))
+    require(not sided or None not in verdicts or len(methods) == 2 and verdicts != [None, None], "invalid withheld verdict")
+    for key in verdicts:
+        require(sided and key is None or isinstance(key, str) and key in VERDICTS, "invalid withheld verdict")
     count(item["count"], 1, 100000)
     if "area" in item:
         text(item["area"], 24)
@@ -141,11 +177,19 @@ def size(rows):
 
 
 def tally(rows, method):
-    return {key: size(row for row in rows if row["results"][method]["verdict"] == key) for key in VERDICTS}
+    return {key: size(row for row in rows if (row["results"][method] or {}).get("verdict") == key) for key in VERDICTS}
+
+
+def common(row):
+    return None not in row["results"]
 
 
 def reconcile(rows, methods, evaluation, part):
     """Pending and excluded cases never count toward the published denominator."""
+    if not all(map(common, rows)):
+        # The published totals share one denominator, so questions of a single run stay outside.
+        require(methods == evaluation["methods"], "questions of one run need the same methods as evaluation, in the same order")
+        rows = [row for row in rows if common(row)]
     areas = {row[0]: row for row in evaluation["rows"]}
     for row in rows:
         row = dict({"id": "（非公開）"}, **row)
@@ -167,7 +211,21 @@ def reconcile(rows, methods, evaluation, part):
 
 
 def change(row):
+    if not common(row):
+        return "second" if row["results"][0] is None else "first"
     return PAIRS.get(tuple(result["verdict"] for result in row["results"]), "unjudged")
+
+
+def conditions_note(runs):
+    """Name what else changed between the runs, because it may explain the result as well."""
+    groups = {"違う": [], "比較できない": []}
+    for key, label in LABELS.items():
+        word = differ(key, *(run.get(key) for run in runs))
+        if word in groups:
+            groups[word].append(label)
+    lines = [f"<p><b>{title}</b> {'、'.join(groups[word])}</p>" for word, title in
+             {"違う": "2回で違う条件", "比較できない": "記録がなく比べられない条件"}.items() if groups[word]]
+    return f'<div class="case-conditions">{"".join(lines)}</div>' if lines else ""
 
 
 def verdict(key):
@@ -184,11 +242,11 @@ def cases(data, evaluation=None, drill=False, limited=False, compare=False):
     fields(data, "rows", "methods scope total withheld")
     methods, linked = compared(data, evaluation)
     rows = array(data["rows"], 0 if "withheld" in data else 1, 1000)
-    check_rows(rows, methods)
+    check_rows(rows, methods, compare)
     everything = list(rows)
     for item in array(data.get("withheld", []), 1 if "withheld" in data else 0, 1000):
-        check_withheld(item, methods)
-        hidden = dict(results=[dict(verdict=key) for key in item["verdicts"]], **({"area": item["area"]} if "area" in item else {}))
+        check_withheld(item, methods, compare)
+        hidden = dict(results=[key and dict(verdict=key) for key in item["verdicts"]], **({"area": item["area"]} if "area" in item else {}))
         everything.append(dict(hidden, count=item["count"]))
     number = size(everything)
     withheld = number - len(rows)
@@ -203,12 +261,14 @@ def cases(data, evaluation=None, drill=False, limited=False, compare=False):
     elif part:
         total = data["total"]
         count(total, number+1)
+    shared = size(row for row in everything if common(row))
     scale = f"{total}問中{number}問を掲載" if part else f"全{number}問"
-    if part and linked and any(result["verdict"] in ("pending", "excluded") for row in everything for result in row["results"]):
+    if part and linked and any(result["verdict"] in ("pending", "excluded") for row in everything for result in row["results"] if result) or part and linked and shared < number:
         # The published denominator holds judged cases only, so this list is not a fraction of it.
         scale = f"{number}問を掲載（集計の母数は{total}問）"
-    if withheld:
-        scale += f"（うち非公開{withheld}問）"
+    details = [f"共通{shared}問"] * (shared < number) + [f"うち非公開{withheld}問"] * bool(withheld)
+    if details:
+        scale += f"（{'、'.join(details)}）"
     counts = []
     for i, method in enumerate(methods):
         found = tally(everything, i)
@@ -220,15 +280,19 @@ def cases(data, evaluation=None, drill=False, limited=False, compare=False):
     bar = ""
     if compare:
         found = {key: size(row for row in everything if change(row) == key) for key in CHANGES}
+        found["common"] = shared if shared < number else 0
+        labels = dict(CHANGES, first=f"{methods[0]}だけ", second=f"{methods[1]}だけ")
         # Improvement and worsening are always stated, so that nobody has to guess that there was none.
         bar = (f'<div class="case-changes" role="group" aria-label="変化で絞り込む"><span>{escape(methods[0])} → {escape(methods[1])}{" （掲載分）" if part else ""}</span>'
-               + "".join(f'<button type="button" data-change="{key}" aria-pressed="false">{label} <b>{found[key]}</b></button>'
-                         for key, label in CHANGES.items() if found[key] or key in ("improved", "worsened")) + "</div>")
+               + "".join(f'<button type="button" data-change="{key}" aria-pressed="false">{escape(label)} <b>{found[key]}</b></button>'
+                         for key, label in labels.items() if found[key] or key in ("improved", "worsened")) + "</div>")
+        if linked and methods == evaluation["methods"] and "conditions" in evaluation:
+            bar += conditions_note(evaluation["conditions"])
     areas = list(dict.fromkeys(row["area"] for row in rows if "area" in row))
     # Charts can lead to an area or verdict that this list does not contain.
     drill = drill and linked
     if drill:
-        areas = [row[0] for row in evaluation["rows"]]
+        areas = list(dict.fromkeys([row[0] for row in evaluation["rows"]] + areas))
     pick = ""
     if len(areas) > 1 or drill:
         pick += ('<select data-pick="area" aria-label="分野"><option value="">すべての分野</option>'
@@ -239,17 +303,18 @@ def cases(data, evaluation=None, drill=False, limited=False, compare=False):
              + "".join(f'<option value="{key}">{escape(label)}</option>' for key, label in options) + "</select>")
     body = []
     for row in rows:
-        verdicts = " ".join(f'{i}-{result["verdict"]}' for i, result in enumerate(row["results"]))
+        verdicts = " ".join(f'{i}-{result["verdict"]}' for i, result in enumerate(row["results"]) if result)
         answers = "".join(
             f'<section class="{result["verdict"]}"><h3>{escape(method)}の回答{verdict(result["verdict"])}</h3>'
             f'<p>{value(result, "answer")}</p><h4>判定の理由</h4><p class="reason">{value(result, "reason")}</p></section>'
+            if result else f'<section class="absent"><h3>{escape(method)}の回答</h3><p><span class="unrecorded">この回にはない質問です。</span></p></section>'
             for method, result in zip(methods, row["results"]))
         moved = f' data-change="{change(row)}"' if compare else ""
         area = escape(row["area"]) if "area" in row else MISSING
         body.append(f'<details class="case" data-id="{escape(row["id"])}" data-area="{escape(row.get("area", ""))}" data-verdicts="{verdicts}"{moved}>'
                     f'<summary><span class="case-id">{escape(row["id"])}</span><span class="case-area">{area}</span>'
                     f'<span class="case-question">{escape(row["question"])}</span>'
-                    + "".join(verdict(result["verdict"]) for result in row["results"]) +
+                    + "".join(verdict(result["verdict"]) if result else '<span class="verdict">なし</span>' for result in row["results"]) +
                     f'</summary><div class="case-body"><section class="expected"><h3>期待回答</h3><p>{value(row, "expected")}</p></section>'
                     f'<div class="answers">{answers}</div></div></details>')
     width = min(14, max([4, *(len(row["id"]) for row in rows)]))

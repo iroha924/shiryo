@@ -227,6 +227,62 @@ class CaseTests(unittest.TestCase):
         self.assertIn("前 → 後 （掲載分）", plain(html))
         self.assertEqual(changes(shown(report([case("a", "wrong")], methods=["x"]))[0]), [])
 
+    def test_two_runs_are_matched_by_id(self):
+        execute = self.files()
+        item = lambda i, verdict, name, **more: dict(id=i, area="A", question=f"質問 {i}", verdict=verdict, answer=f"{name}{i}", **more)
+        first = [item("A", "correct", "旧"), item("B", "correct", "旧", expected="期待B"), item("C", "wrong", "旧")]
+        second = [item("D", "wrong", "新"), item("C", "correct", "新"), item("B", "wrong", "新")]
+        for i, runs in enumerate(([first, second], [first[::-1], second[::-1]])):
+            doc = report([], [["A", 2, 1, 1]])
+            doc["pages"]["cases"]["blocks"] = [{"cases": dict(runs=runs)}]
+            raw = execute("create", f"runs{i}", doc).read_text(encoding="utf8")
+            html, counts, cases = shown(load_report(raw))
+            self.assertEqual(dict(re.findall(r'data-id="(\w)"[^>]*data-change="(\w+)"', html)), dict(A="first", B="worsened", C="improved", D="second"))
+            # Each run keeps its own totals, while the published totals hold the shared questions only.
+            self.assertEqual(counts, ["現行 判定済み3問 正答2 誤答1", "改良 判定済み3問 正答1 誤答2"])
+            self.assertIn("全4問（共通2問）", plain(html))
+            for text in cases:
+                self.assertEqual("この回にはない質問です" in text, "質問 A" in text or "質問 D" in text)
+            both = next(text for text in cases if "質問 B" in text)
+            self.assertLess(both.index("旧B"), both.index("新B"))
+            self.assertIn("期待B", both)
+            self.assertEqual(plain(raw.split("</main>")[0]).count("集計は、両方の回にある2問だけが対象です"), 2)
+        with self.assertRaisesRegex(ValueError, "母数3問"):
+            execute("create", "all", {**doc, "evaluation": dict(methods=["現行", "改良"], rows=[["A", 3, 2, 1]])})
+        for change, message in ((dict(question="別の質問"), "case B.*質問文"), (dict(expected="別の期待"), "case B.*期待回答"),
+                                (dict(area="別"), "case B.*分野"), (dict(id="C"), "duplicate case id: C")):
+            bad = deepcopy(doc)
+            bad["pages"]["cases"]["blocks"] = [{"cases": dict(runs=[first, second[:2] + [{**second[2], **change}]])}]
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                execute("create", "bad", bad)
+
+    def test_one_sided_private_and_invalid(self):
+        execute = self.files()
+        hidden = dict(id="S", area="A", question="片方だけの秘密の質問", results=[None, dict(verdict="wrong", answer="片方だけの秘密の回答")], private=True)
+        raw = execute("create", "one", report([case("a", "wrong", "correct", area="A"), hidden], [["A", 1, 0, 1]])).read_text(encoding="utf8")
+        self.assertNotIn("秘密", raw)
+        html = shown(load_report(raw))[0]
+        self.assertIn("全2問（共通1問、うち非公開1問）", plain(html))
+        self.assertIn("改良だけ 1", plain(html))
+        for doc in (report([dict(id="x", question="q", results=[None, None])], methods=["a", "b"]),
+                    report([dict(id="x", question="q", results=[None])], methods=["a"]),
+                    report([dict(id="x", area="A", question="q", results=[None, dict(verdict="wrong")])], [["A", 1, 0, 1]], methods=["改良", "別"])):
+            with self.assertRaises(ValueError):
+                render(doc)
+        with self.assertRaises(ValueError):
+            render(report([dict(id="x", question="q", results=[None, dict(verdict="wrong")])], methods=["a", "b"]), "1.11.17")
+
+    def test_different_conditions_are_named(self):
+        doc = evaluation()
+        areas = doc["evaluation"]["rows"]
+        rows = [dict(case(f"{n}-{i}", "correct" if i < x else "wrong", "correct" if i < y else "wrong"), area=n) for n, size, x, y in areas for i in range(size)]
+        doc["pages"] = dict(cases=dict(label="質問", blocks=[{"cases": dict(rows=rows)}]))
+        text = plain(shown(doc)[0])
+        self.assertIn("2回で違う条件 プロンプトの版、Temperature", text)
+        self.assertIn("記録がなく比べられない条件 データセット、評価方法、Git コミット、実行環境", text)
+        doc["evaluation"]["conditions"][1] = dict(FULL)
+        self.assertNotIn("条件 ", plain(shown(doc)[0]))
+
     def test_short_private_text_elsewhere(self):
         execute = self.files()
         good = case("a", "wrong", "correct")

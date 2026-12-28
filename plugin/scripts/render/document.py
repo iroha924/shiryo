@@ -80,7 +80,20 @@ def prose(value, facts, accent=False):
     return result
 
 
-def summary(doc, facts, guide=False, navigation="", strict=False):
+def one_sided(doc):
+    """Whether the questions behind the totals include some that only one run has."""
+    for page in doc.get("pages", {}).values():
+        for block in page["blocks"]:
+            data = block.get("cases") if isinstance(block, dict) else None
+            if isinstance(data, dict) and data.get("methods", doc["evaluation"]["methods"]) == doc["evaluation"]["methods"]:
+                # The list itself reports malformed values later.
+                return any(isinstance(item, dict) and isinstance(item.get(key), list) and None in item[key]
+                           for name, key in (("rows", "results"), ("withheld", "verdicts"))
+                           for item in (data.get(name) if isinstance(data.get(name), list) else []))
+    return False
+
+
+def summary(doc, facts, guide=False, navigation="", strict=False, shared=""):
     data = doc["summary"]
     content = f'<h2>{prose(data["title"], facts, True)}</h2><p>{prose(data["text"], facts)}</p>'
     html = asset("templates/hero.html").replace("{content}", content)
@@ -94,6 +107,7 @@ def summary(doc, facts, guide=False, navigation="", strict=False):
                  f'<small>{escape(methods[0])} {facts["baseline"]}</small></div>'
                  f'<div><dt>正答数</dt><dd>{counts[1]} <small>/ {size}問</small></dd></div>'
                  f'<div><dt>誤答数</dt><dd>{facts["errors"]} <small>問</small></dd></div></dl>')
+        html += shared
         if "conditions" in doc["evaluation"]:
             html += conditions(doc["evaluation"]["conditions"], methods, strict)
         boxes.append(f'<section class="box"><h2>{ICONS[1]}正答率の比較</h2>{bars(methods,counts,size)}</section>')
@@ -254,12 +268,15 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             cards = link_summary(cards, doc.get("pages", {}))
         navigation = panels("cards", cards, destinations - {"summary"} if interactive else None)
     guide = generator in VIEWERS and not facts
-    intro = summary(doc, facts, guide, navigation if guide else "", generator in REVIEWED)
+    shared = ""
+    if facts and generator in CHANGES and one_sided(doc):
+        shared = f'<p class="shared-only">集計は、両方の回にある{int(facts["total"])}問だけが対象です。片方の回にしかない質問は含みません。</p>'
+    intro = summary(doc, facts, guide, navigation if guide else "", generator in REVIEWED, shared)
     if not guide:
         intro += navigation
     pages = [("summary", "要約", 0, intro)]
     if "evaluation" in doc or "scatter" in doc:
-        pages.append(("graphs", "グラフ", 1, charts(doc)))
+        pages.append(("graphs", "グラフ", 1, shared + charts(doc)))
     if "flow" in doc or "sequence" in doc or "network" in doc:
         pages.append(("diagrams", "処理図", 2, diagrams(doc, generator)))
     if "discussion" in doc:
@@ -571,12 +588,16 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             if generator in CHANGES:
                 old = "(!verdict.value ||"
                 require(runtime.count(old) == 1, "unexpected cases runtime")
-                runtime = runtime.replace(old, "(!root.dataset.change || el.dataset.change===root.dataset.change) && " + old)
+                runtime = runtime.replace(old, "(!root.dataset.change || (root.dataset.change==='common'?!["
+                                          "'first','second'].includes(el.dataset.change):el.dataset.change===root.dataset.change)) && " + old)
             js += "\n" + runtime
             if generator in RESUME:
                 js += asset("scripts/case-empty.js")
                 extra += asset("styles/case-empty.css")
             if generator in CHANGES:
+                old = "item.verdicts[own]===kind)"
+                require(js.count(old) == 1, "unexpected empty list runtime")
+                js = js.replace(old, "item.verdicts[own]===kind && !item.verdicts.includes(null))")
                 js += asset("scripts/case-changes.js")
                 extra += asset("styles/case-changes.css")
             if generator in WITHHELD and facts:
@@ -598,7 +619,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 if generator in CHANGES:
                     # Following a mark replaces the chosen change, and returning brings it back.
                     for old, new in {
-                        "verdict.value]\n  const y": "verdict.value]\n  const change=root.dataset.change || ''\n  root.dataset.change=''\n  const y",
+                        "verdict.value]\n  const y": "verdict.value]\n  const change=root.dataset.change || ''\n  root.dataset.change=root.querySelector('[data-change=common]')?'common':''\n  const y",
                         "origin={mark,from,y,before}": "origin={mark,from,y,before,change}",
                         "const {mark,from,y,before}=origin": "const {mark,from,y,before,change}=origin\n  root.dataset.change=change",
                     }.items():

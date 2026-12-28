@@ -7,3 +7,8 @@
 .case-changes button:hover{border-color:var(--muted)}
 .case-changes button[aria-pressed=true]{border-color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent);font-weight:700}
 .case-changes button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.case-conditions{margin-bottom:14px}
+#report .case-conditions p{margin:0;max-width:none;color:var(--muted);font-size:.92rem;line-height:1.8}
+.case-conditions b{margin-right:8px;color:var(--ink)}
+.answers .absent:is(section){border-style:dashed}
+#report .shared-only{margin:0 0 18px;max-width:none;color:var(--muted);font-size:.95rem}

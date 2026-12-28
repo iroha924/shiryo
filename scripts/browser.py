@@ -1692,6 +1692,40 @@ def check_changes(browser, folder):
     print("changes ok")
 
 
+def check_one_sided(browser, folder):
+    """Questions of one run stay apart from the comparison, and marks count shared questions only."""
+    from render.cases import withhold
+    item = lambda i, verdict, name: dict(id=i, area="A", question=f"質問{i}", verdict=verdict, answer=f"{name}の回答{i}")
+    runs = [[item("a", "correct", "前"), item("b", "correct", "前"), item("c", "wrong", "前")],
+            [item("d", "wrong", "後"), item("c", "correct", "後"), item("b", "wrong", "後"), dict(item("s", "wrong", "後"), private=True, question="伏せる質問文")]]
+    path = folder / "one-sided.html"
+    path.write_text(render(withhold(dict(version=1, id="sided", title="評価", summary=dict(title="要約", text="本文"),
+        evaluation=dict(methods=["前", "後"], rows=[["A", 2, 1, 1]]), pages=dict(cases=dict(label="質問", blocks=[{"cases": dict(runs=runs)}]))))), encoding="utf8")
+    for width in (1440, 760):
+        with browser.new_context(offline=True, viewport=dict(width=width, height=800)) as context:
+            context.set_default_timeout(8000)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(path.as_uri())
+            require(page.get_by_text("集計は、両方の回にある2問だけが対象です").first.is_visible(), "scope of the summary")
+            shown = lambda: page.locator(".case:not([hidden])").evaluate_all("all => all.map(el => el.dataset.id)")
+            pressed = lambda: page.locator(".case-changes [aria-pressed=true]").evaluate_all("all => all.map(el => el.dataset.change)")
+            page.locator(".stats .drill").nth(1).click()
+            require(shown() == ["b"] and pressed() == ["common"] and page.locator(".case-origin p").inner_text() == "後の誤答1問", f"shared marks {shown()}")
+            page.locator(".case-origin button").click()
+            page.locator("[role=tab][data-section=cases]").click()
+            require(shown() == ["a", "b", "c", "d"] and not pressed(), "all after returning")
+            for kind, ids in dict(common=["b", "c"], improved=["c"], worsened=["b"], first=["a"], second=["d"]).items():
+                page.locator(f".case-changes [data-change={kind}]").click()
+                require(shown() == ids and pressed() == [kind], f"{kind} {shown()}")
+            page.locator("[data-id=d] summary").click()
+            sides = page.locator("[data-id=d] .answers section").all_inner_texts()
+            require("この回にはない質問です" in sides[0] and "後の回答d" in sides[1], f"one side {sides}")
+            require(page.evaluate("document.documentElement.scrollWidth <= innerWidth") and not errors, f"one-sided {errors}")
+    print("one-sided ok")
+
+
 def check_map_names(browser, folder):
     """A separator inside a name does not turn siblings into parent and child."""
     root = dict(name="根", children=[dict(name="A", children=[dict(name="B")]), dict(name="A / B"), dict(name="A / B / C")])
@@ -2122,5 +2156,6 @@ def verify_browser():
             check_resume(browser, Path(tmp))
             check_map_names(browser, Path(tmp))
             check_changes(browser, Path(tmp))
+            check_one_sided(browser, Path(tmp))
         finally:
             browser.close()
