@@ -39,6 +39,41 @@ class PlotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(report(counts()), "1.8.1")
 
+    def test_radar(self):
+        chart = dict(kind="radar", title="比較", axes=[
+            dict(name="精度", unit="%", min=0, max=100, direction="higher"),
+            dict(name="費用", unit="円", min=5, max=30, direction="lower"),
+            dict(name="差", unit="点", min=-1, max=1, direction="higher"),
+        ], series={"A": [0, 30, 0], "B": [100, 5, 0]})
+        doc = report(chart)
+        html = render(doc)
+        self.assertEqual(load_report(html), doc)
+        self.assertIn('data-kind="radar"', html)
+        self.assertRegex(html, 'cx="180[.]0000" cy="180[.]0000"[^>]*data-rows="0,1"')
+        self.assertIn('data-value="精度・A 0 %、費用・A 30 円"', html)
+        self.assertRegex(html, 'data-rows="2"[^>]*data-value="差・A 0 点、差・B 0 点"')
+        self.assertIn('費用</th><td>円</td><td>30</td><td>5</td><td>30</td><td>5</td>', html)
+        self.assertIn('<polygon points="180.0000,38.0000 302.9756,251.0000', html)
+        with self.assertRaisesRegex(ValueError, "radar"):
+            render(doc, "1.11.2")
+        old = render(report(counts()), "1.11.2")
+        self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
+                         "75e4b325f1815d2fdfa2981bd525623895c3f059acc76538dcc5fba0fbfbd037")
+        self.assertEqual(load_report(old), report(counts()))
+
+    def test_radar_bounds(self):
+        axes = [dict(name=str(i), unit="点", min=0, max=1, direction="higher") for i in range(9)]
+        chart = dict(kind="radar", title="比較", axes=axes[:8], series={k: [1]*8 for k in "ABC"})
+        render(report(chart))
+        invalid = [dict(axes=axes[:n], series={"A": [1]*n}) for n in (2, 9)]
+        invalid += [dict(axes=[dict(axes[0], **bad), *axes[1:8]]) for bad in
+                    (dict(min=1), dict(max=-1), dict(direction="up"), dict(name="1"), dict(unit=""))]
+        invalid += [dict(series={"A": [v]*8}) for v in (-1, 2, True, None, float("inf"))]
+        invalid += [dict(series=s) for s in ({}, {"A": [1]*7}, {k: [1]*8 for k in "ABCD"})]
+        for change in invalid:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                render(report(dict(chart, **change)))
+
     def test_pie(self):
         html = render(report(counts()))
         self.assertIn('data-value="18 件　28.1%"', html)

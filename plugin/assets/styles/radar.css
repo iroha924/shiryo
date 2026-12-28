@@ -1,0 +1,9 @@
+.radar,.radar-legend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1.5rem}
+.radar>div{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere}
+.radar .scroll{flex-basis:22rem;max-width:440px}
+#report .radar svg{min-width:0!important;width:100%}
+.radar ol{list-style:none;padding:0;margin:.5rem 0}
+.radar li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25em;padding:.45em 0;border-bottom:1px solid var(--line)}
+.radar-legend span{overflow-wrap:anywhere}
+.radar-legend i{display:inline-block;width:2em;vertical-align:middle;margin-right:.5em}
+.radar circle{stroke:var(--surface,#fff);stroke-width:1.5}

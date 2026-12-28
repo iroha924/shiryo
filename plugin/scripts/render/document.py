@@ -15,8 +15,9 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.2"
-PRINT_RESIZE = (GENERATOR,)
+GENERATOR = "1.11.3"
+RADAR = (GENERATOR,)
+PRINT_RESIZE = ("1.11.2",) + RADAR
 FORMULAS = ("1.11.1",) + PRINT_RESIZE
 CODE = ("1.11.0",) + FORMULAS
 RESIZABLE = ("1.10.1",) + CODE
@@ -235,6 +236,11 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         isinstance(block, dict) and ("math" in block or "paragraph" in block)
         for page in doc.get("pages", {}).values() for block in page["blocks"]
     )
+    has_radar = any(
+        isinstance(block, dict) and isinstance(block.get("chart"), dict) and block["chart"].get("kind") == "radar"
+        for page in doc.get("pages", {}).values() for block in page["blocks"]
+    )
+    require(not has_radar or generator in RADAR, "radar requires generator 1.11.3 or later")
     math_chars = coverage(name, bundle) if has_math else None
     snippet = code_html if generator in CODE else None
     if generator in ("1.11.0", "1.11.1"):
@@ -394,6 +400,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             extra += "@media screen{#report .viewer .changes li > b{place-content:center;text-align:center;line-height:1}}"
     if generator in PLOTS:
         extra += asset("styles/plots.css")
+    if has_radar:
+        extra += asset("styles/radar.css")
     license_text = "License included in fontAsset" if bundle else asset("fonts/OFL.txt")
     faces = face_css(name, bundle) if bundle else font_css()
     return f"""<!doctype html>

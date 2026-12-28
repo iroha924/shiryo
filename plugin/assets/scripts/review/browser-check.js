@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -350,6 +350,30 @@ async function measure(window) {
         if (plot) {
           const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
           const input = source.pages[section].blocks.filter(block=>block.chart)[index].chart
+          if (input.kind === 'radar') {
+            const center = input.axes.flatMap((axis,i)=>{
+              const start = axis.direction === 'higher' ? axis.min : axis.max
+              const angle = 2*Math.PI*i/input.axes.length
+              const atCenter = Object.values(input.series).some(values=>{
+                const radius = 142*Math.abs(values[i]-start)/(axis.max-axis.min)
+                return Math.max(Math.abs(Math.sin(angle)),Math.abs(Math.cos(angle)))*radius < 0.00005
+              })
+              return atCenter ? [i] : []
+            })
+            const dot = [...marks].find(m=>Number(m.getAttribute('cx'))===180 && Number(m.getAttribute('cy'))===180)
+            if ((dot?.dataset.rows ?? '') !== center.join(',')) failures.push(section + ' radar center')
+            if (dot) targets.add(dot)
+            const headers = chart.querySelectorAll('details thead th')
+            if (Object.keys(input.series).some((name,j)=>headers[j+4]?.textContent!==name))
+              failures.push(section + ' radar series')
+            const rows = chart.querySelectorAll('details tbody tr')
+            input.axes.forEach((axis,i)=>{
+              const cells = rows[i]?.cells
+              if (!cells || !cells[0].textContent.includes(axis.name) ||
+                  Object.values(input.series).some((values,j)=>Number(cells[j+4]?.textContent)!==values[i]))
+                failures.push(section + ' radar values')
+            })
+          }
           if (input.kind === 'scatter') {
             points = input.points
             const grouped = chart.querySelector('[data-rows*=","]')

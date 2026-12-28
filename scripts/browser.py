@@ -17,12 +17,22 @@ CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' 
 MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
+RADAR = dict(kind="radar", title="配送プランの比較", axes=[
+    dict(name="定時率", unit="%", min=90, max=100, direction="higher"),
+    dict(name="送料", unit="円", min=300, max=800, direction="lower"),
+    dict(name="配送日数", unit="日", min=1, max=5, direction="lower"),
+    dict(name="対応地域", unit="都道府県", min=0, max=47, direction="higher"),
+    dict(name="補償上限", unit="万円", min=0, max=10, direction="higher"),
+], series={"標準": [98, 350, 3, 47, 5], "速達": [99, 700, 1, 40, 5], "地域限定": [90, 800, 2, 15, 10]})
+
+
 def samples(folder):
     from PIL import Image
     for key in ("preview-classic", "preview-g01", "preview-g02", "preview-g03"):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
         if key == "preview-g01":
+            doc["pages"]["radar"] = {"label": "レーダー", "blocks": [{"chart": RADAR}]}
             long_formula = "x+" * 240 + "z"
             doc["pages"]["equations"] = {"label": "数式", "blocks": [
                 {"paragraph": ["正答率は ", {"math": r"\frac{17}{23}"}, " です。"]},

@@ -211,13 +211,88 @@ def bars(data):
     return body + canvas(data["title"], width, height, items), headers, rows
 
 
+def radar(data):
+    axes, series = array(data["axes"], 3, 8), data["series"]
+    require(isinstance(series, dict), "series must map names to arrays")
+    names(list(series), 1, 3, 32)
+    size = len(axes)
+    for values in series.values():
+        array(values, size, size)
+    rows, scales, key = [], [], []
+    for i, axis in enumerate(axes):
+        fields(axis, "name unit min max direction")
+        text(axis["name"], 32)
+        text(axis["unit"], 16)
+        low, high = axis["min"], axis["max"]
+        number(low)
+        number(high)
+        require(low < high, "expected increasing radar bounds")
+        require(axis["direction"] in ("higher", "lower"), "invalid radar direction")
+        start, end = (low, high) if axis["direction"] == "higher" else (high, low)
+        scales.append((start, end))
+        label = f'{i+1}　{axis["name"]}'
+        rows.append([label, axis["unit"], start, end, *(values[i] for values in series.values())])
+        key.append(f'<li><b>{escape(label)}</b> {start} → {end} {escape(axis["unit"])}</li>')
+    names([a["name"] for a in axes], 3, 8, 32)
+
+    def position(i, fraction):
+        angle = math.tau * i / size
+        return 180 + 142 * fraction * math.sin(angle), 180 - 142 * fraction * math.cos(angle)
+
+    def coords(i, fraction):
+        x, y = position(i, fraction)
+        return f"{x:.4f},{y:.4f}"
+
+    items, groups, legend = [], {}, []
+    for step in range(1, 5):
+        ring = " ".join(coords(i, step/4) for i in range(size))
+        items.append(f'<polygon class="guide" points="{ring}"/>')
+    for i in range(size):
+        x, y = position(i, 1.14)
+        items.append(f'<path class="guide" d="M180 180L{coords(i, 1)}"/>'
+                     f'<text x="{x:.4f}" y="{y+5:.4f}" text-anchor="middle">{i+1}</text>')
+    for j, (name, values) in enumerate(series.items()):
+        points = []
+        for i, value in enumerate(values):
+            number(value)
+            start, end = scales[i]
+            require(min(start, end) <= value <= max(start, end), "radar value outside axis")
+            point = coords(i, (value-start)/(end-start))
+            points.append(point)
+            axis = axes[i]
+            entry = f'{axis["name"]}・{name} {value} {axis["unit"]}'
+            groups.setdefault(point, []).append((i, entry, j+1))
+        color = f"var(--c{j+1})"
+        dash = ("none", "9 4", "2 4")[j]
+        items.append(f'<polygon points="{" ".join(points)}" fill="{color}" fill-opacity=".07" '
+                     f'stroke="{color}" stroke-width="2.5" stroke-dasharray="{dash}"/>')
+        style = ("solid", "dashed", "dotted")[j]
+        legend.append(f'<span><i style="border-top:3px {style} {color}"></i>{escape(name)}</span>')
+    for point, entries in groups.items():
+        x, y = point.split(",")
+        indices = sorted({i for i, _, _ in entries})
+        attrs = mark(indices, "比較", "、".join(entry for _, entry, _ in entries))
+        color = "var(--ink)" if len(entries) > 1 else f"var(--c{entries[0][2]})"
+        items.append(f'<circle cx="{x}" cy="{y}" r="5" fill="{color}" {attrs}/>')
+    body = (f'<div class="radar-legend">{"".join(legend)}</div><div class="radar">'
+            + canvas(data["title"], 360, 360, items)
+            + f'<div>中心 → 外側（外側ほど良い）<ol>{"".join(key)}</ol></div></div>')
+    return body, ["指標", "単位", "中心", "外側", *series], rows
+
+
 def plot(data):
     require(isinstance(data, dict), "expected chart object")
-    axes = data.get("kind") == "scatter"
-    fields(data, "title kind x y points" if axes else "title kind unit labels series")
+    if data.get("kind") == "radar":
+        fields(data, "title kind axes series")
+    elif data.get("kind") == "scatter":
+        fields(data, "title kind x y points")
+    else:
+        fields(data, "title kind unit labels series")
     text(data["title"], 100)
     kind = data["kind"]
-    if kind == "scatter":
+    if kind == "radar":
+        body, headers, rows = radar(data)
+    elif kind == "scatter":
         body, headers, rows = scatter(data)
     else:
         require(kind in ("horizontal", "stacked", "pie", "heatmap"), "unknown chart kind")
@@ -239,8 +314,8 @@ def plot(data):
             body, headers, rows = heatmap(data)
         else:
             body, headers, rows = bars(data)
-    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9}[kind]
+    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1}[kind]
     title = data["title"]
-    caption = title if kind in ("scatter", "pie") else f'{title}（{data["unit"]}）'
+    caption = title if kind in ("scatter", "pie", "radar") else f'{title}（{data["unit"]}）'
     return (f'<figure class="plot" data-kind="{kind}"><h2>{ICONS[icon]}{escape(title)}</h2>{body}'
             f'<details><summary>数値を確認</summary>{table(caption, headers, rows)}</details></figure>')
