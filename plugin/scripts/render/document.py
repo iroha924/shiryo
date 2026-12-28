@@ -21,7 +21,7 @@ from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
 GENERATOR = "1.11.13"
-CONDITIONS = (GENERATOR,)
+CONDITIONS = STEADY_TABS = (GENERATOR,)
 MINDMAP = ("1.11.12",) + CONDITIONS
 GANTT = ("1.11.11",) + MINDMAP
 ROUTED = ("1.11.10",) + GANTT
@@ -419,6 +419,25 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     viewer = (viewer[:start] + "    pinned=null\n    if(e.target.closest('.flow-node'))mark()\n"
                               "    else clear()\n   })\n   viewer.addEventListener('keydown',e=>{if(e.key==='Escape')clear()})\n"
                               + viewer[stop:])
+                if generator in STEADY_TABS:
+                    # The title stays and the page keeps its scroll position, so the tabs never move.
+                    for old, new in {
+                        "  const reading=tab.dataset.section==='diagrams'\n  report.classList.toggle('reading',reading)\n": "",
+                        "  if(reading || scrollY>0)window.scrollTo(0,0)\n": "",
+                        "id?Math.min(innerHeight-bar.offsetHeight-40,760):innerHeight-viewer.getBoundingClientRect().top-10":
+                            "Math.min(innerHeight-bar.offsetHeight-40,760)",
+                        "if(id && !full)": "if(!full)",
+                    }.items():
+                        require(viewer.count(old) == 1, "unexpected viewer runtime")
+                        viewer = viewer.replace(old, new)
+                    old = " const pinned=tabs.getBoundingClientRect().top<=0\n"
+                    require(js.count(old) == 1, "unexpected report runtime")
+                    js = js.replace(old, old + " // A short chapter needs enough height to stay scrolled this far.\n"
+                                    " document.getElementById('page'+i).style.setProperty('--room',"
+                                    "scrollY>0?'calc(100vh - '+(tabs.offsetHeight+10)+'px)':'auto')\n")
+                    # Labels stay readable while the arrow passes under them.
+                    require(js.count(" edge.append(arrow)\n") == 1, "unexpected report runtime")
+                    js = js.replace(" edge.append(arrow)\n", " route.after(arrow)\n")
                 if routed:
                     # Boundaries keep their proportions in full screen.
                     for old, new in {
@@ -547,6 +566,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extra += asset("styles/gantt.css")
     if "mindmap" in diagram_kinds:
         extra += asset("styles/mindmap.css")
+    if generator in STEADY_TABS:
+        extra += asset("styles/motion.css")
     if has_conditions:
         extra += asset("styles/conditions.css")
     if "confusion" in chart_kinds:

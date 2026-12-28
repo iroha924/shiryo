@@ -1,0 +1,7 @@
+@media screen{[role=tabpanel]{min-height:var(--room)}}
+@media screen and (prefers-reduced-motion:no-preference){
+ .viewer .flow:is(:not(.routed),.system) .linked .moving-arrow{display:inline}
+ #report .viewer .flow:is(:not(.routed),.system) .flow-edge.linked>.route{stroke:color-mix(in srgb,var(--rust) 38%,var(--surface,#fff))}
+ #report .viewer .moving-arrow .shaft{stroke:var(--rust)}
+ #report .viewer .moving-arrow .tip{fill:var(--rust)}
+}

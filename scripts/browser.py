@@ -1005,9 +1005,14 @@ def check_selection(browser, folder):
             require(viewer.evaluate("""el => {
                 const edge = el.querySelector('.flow-edge.linked'), route = getComputedStyle(edge.querySelector('.route'))
                 return route.markerEnd.includes('arrow') && route.strokeDasharray === 'none' &&
-                    getComputedStyle(el.querySelector('marker path')).fill === 'context-stroke' &&
-                    getComputedStyle(edge.querySelector('.moving-arrow')).display === 'none'
+                    getComputedStyle(el.querySelector('marker path')).fill === 'context-stroke'
             }"""), f"{mode} selected arrow")
+            moving = """el => [...el.querySelectorAll('.moving-arrow')].filter(arrow => getComputedStyle(arrow).display !== 'none')
+                .map(arrow => arrow.parentElement.matches('.linked'))"""
+            require(viewer.evaluate(moving) == [True], f"{mode} arrow moves along the selected route only")
+            page.emulate_media(reduced_motion="reduce")
+            require(viewer.evaluate(moving) == [], f"{mode} reduced motion")
+            page.emulate_media(reduced_motion="no-preference")
             page.keyboard.press("Escape")
         for key in ("net", "flow"):
             viewer = page.locator(f'[data-diagram={key}]')
@@ -1034,7 +1039,8 @@ def check_diagram_style(browser, folder):
                                           {"diagram": dict(id="sys", system=SYSTEM)}, {"diagram": dict(id="er", er=ER)}])))
         path = folder / f"style-{theme}.html"
         path.write_text(render(doc), encoding="utf8")
-        with browser.new_page(offline=True, viewport=dict(width=1440, height=1100), color_scheme="light") as page:
+        with browser.new_page(offline=True, viewport=dict(width=1440, height=1100), color_scheme="light",
+                              reduced_motion="reduce") as page:
             page.goto(path.as_uri())
             page.locator('[role=tab][data-section=first]').click()
             for mode in ("light", "dark"):
@@ -1295,6 +1301,40 @@ def check_conditions(browser, folder):
             page.evaluate("dispatchEvent(new Event('afterprint'))")
             require(not table.is_visible() and not errors, f"conditions after printing {errors}")
     print("conditions ok")
+
+
+def check_tab_position(browser, folder):
+    """Changing chapters leaves the tabs under the pointer, wherever the page is scrolled."""
+    from render.document import asset
+    doc = json.loads(asset("examples/example.json"))
+    doc["pages"] = dict(short=dict(label="短い章", blocks=[{"text": "一文だけの章。"}]))
+    path = folder / "tabs.html"
+    path.write_text(render(doc), encoding="utf8")
+    problems = []
+    for width, height in ((1440, 900), (1280, 640)):
+        with browser.new_context(offline=True, viewport=dict(width=width, height=height)) as context:
+            page = context.new_page()
+            page.goto(path.as_uri())
+            tabs = page.locator("[role=tab]")
+            top = lambda: page.evaluate("Math.round(document.getElementById('tabs').getBoundingClientRect().top)")
+            for scroll in (0, 70, 400):
+                for i in (0, 2, 1, 4, 2, 3, 4, 0):
+                    page.evaluate("y => scrollTo(0, y)", scroll)
+                    before = top()
+                    # Locator.click scrolls by itself, which a reader's mouse never does.
+                    box = tabs.nth(i).bounding_box()
+                    page.mouse.click(box["x"] + 20, box["y"] + 20)
+                    if top() != before:
+                        problems.append(f"{width} scroll {scroll} tab {i}: {before} to {top()}")
+                    panel = page.locator("[role=tabpanel]:visible").bounding_box()
+                    if scroll == 400 and not 0 < panel["y"] < 120:
+                        problems.append(f"{width} tab {i} does not start at the top: {panel['y']}")
+            page.evaluate("scrollTo(0, 0)")
+            tabs.nth(2).click()
+            if not page.locator("h1").is_visible() or page.locator("h1").bounding_box()["height"] < 30:
+                problems.append("title hidden in the diagram chapter")
+    require(not problems, f"tab position {problems[:6]} ({len(problems)})")
+    print("tab position ok")
 
 
 def check_mixed(browser, folder):
@@ -1627,5 +1667,6 @@ def verify_browser():
             check_full_screen(browser, Path(tmp))
             check_mixed(browser, Path(tmp))
             check_conditions(browser, Path(tmp))
+            check_tab_position(browser, Path(tmp))
         finally:
             browser.close()
