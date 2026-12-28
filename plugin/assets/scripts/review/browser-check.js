@@ -495,6 +495,13 @@ async function measure(window) {
         }
         for (const target of targets) {
           target.dispatchEvent(new MouseEvent('click',{bubbles:true}))
+          if (target.matches('[data-drill]')) {
+            const origin = document.querySelector('.case-origin')
+            if (!origin.offsetHeight || !origin.querySelector('p').textContent.trim()) failures.push(section + ' question list')
+            origin.querySelector('button').click()
+            if (tab.getAttribute('aria-selected') !== 'true' || document.activeElement !== target) failures.push(section + ' return to chart')
+            continue
+          }
           const output = chart.querySelector('.readout:not([hidden]) output')
           if (!output?.textContent.includes(target.dataset.value) || !target.matches('[aria-pressed=true]'))
             failures.push(section + ' chart selection')

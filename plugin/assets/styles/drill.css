@@ -1,0 +1,11 @@
+.stats .drill{padding:0;border:0;background:none;font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-decoration-thickness:2px;text-underline-offset:7px}
+.stats .drill:hover{color:var(--rust);text-decoration-color:currentColor}
+.stats .drill:focus-visible{outline:2px solid var(--green);outline-offset:4px}
+.case-origin{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;margin-bottom:16px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--rust) 8%,transparent)}
+.case-origin[hidden]{display:none}
+.case-origin button{display:flex;align-items:center;gap:9px;padding:7px 14px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff);color:var(--rust);font:inherit;font-size:.95rem;font-weight:700;cursor:pointer}
+.case-origin button::before{content:'';width:7px;height:7px;border:solid;border-width:0 0 2px 2px;rotate:45deg}
+.case-origin button:hover{border-color:currentColor}
+.case-origin button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+#report .case-origin p{margin:0;font-weight:700;text-wrap:wrap}
+@media print{.case-origin button{display:none!important}.stats .drill{text-decoration:none}}

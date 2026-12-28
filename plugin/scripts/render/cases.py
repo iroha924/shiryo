@@ -160,7 +160,7 @@ def value(obj, key):
     return escape(obj[key]) if key in obj else MISSING
 
 
-def cases(data, evaluation=None):
+def cases(data, evaluation=None, drill=False):
     fields(data, "rows", "methods scope total withheld")
     methods, linked = compared(data, evaluation)
     rows = array(data["rows"], 0 if "withheld" in data else 1, 1000)
@@ -195,12 +195,16 @@ def cases(data, evaluation=None):
         counts.append(f'<li><b>{escape(method)}</b> 判定済み{found["correct"]+found["wrong"]}問 '
                       + " ".join(f"<span>{item}</span>" for item in parts) + "</li>")
     areas = list(dict.fromkeys(row["area"] for row in rows if "area" in row))
+    # Charts can lead to an area or verdict that this list does not contain.
+    drill = drill and linked
+    if drill:
+        areas = [row[0] for row in evaluation["rows"]]
     pick = ""
-    if len(areas) > 1:
+    if len(areas) > 1 or drill:
         pick += ('<select data-pick="area" aria-label="分野"><option value="">すべての分野</option>'
                  + "".join(f'<option value="{escape(area)}">{escape(area)}</option>' for area in areas) + "</select>")
     options = [(f"{i}-{key}", f"{method}が{label}") for i, method in enumerate(methods)
-               for key, label in VERDICTS.items() if tally(rows, i)[key]]
+               for key, label in VERDICTS.items() if tally(rows, i)[key] or drill and key in ("correct", "wrong")]
     pick += ('<select data-pick="verdict" aria-label="判定"><option value="">すべての判定</option>'
              + "".join(f'<option value="{key}">{escape(label)}</option>' for key, label in options) + "</select>")
     body = []

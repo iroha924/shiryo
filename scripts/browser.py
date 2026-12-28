@@ -1423,6 +1423,118 @@ def check_cases(browser, folder):
     print("cases ok")
 
 
+def check_drill(browser, folder):
+    """Every mark of the evaluation charts leads to exactly the questions it counts, and back."""
+    methods, question = ["現行", "改良"], "二つの分野にある同じ質問"
+    size = {"A": 6, "B": 5, "C": 3}
+    good = {"A": (3, 4), "B": (1, 5), "C": (0, 2)}
+    rows = [dict(id=f"{area}-{i}", area=area, question=question, results=[
+        dict(verdict="correct" if i < right else "wrong", answer=f"{area}{i}") for right in good[area]]) for area in size for i in range(size[area])]
+    totals = [[area, size[area], *good[area]] for area in size]
+
+    def write(name, data, before="前置き。"):
+        path = folder / f"drill-{name}.html"
+        path.write_text(render(dict(version=1, id="drill", title="評価", summary=dict(title="要約", text="本文"),
+            evaluation=dict(methods=methods, rows=totals), pages=dict(cases=dict(label="質問", blocks=[
+                {"text": before}, {"cases": data}])))), encoding="utf8")
+        return path.as_uri()
+
+    def expect(method, kind, area=None):
+        return [row["id"] for row in rows if row["results"][method]["verdict"] == kind and area in (None, row["area"])]
+
+    full = write("full", dict(rows=rows))
+    with browser.new_context(offline=True, viewport=dict(width=1280, height=720)) as context:
+        context.set_default_timeout(8000)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(full)
+        shown = lambda: page.locator(".case:not([hidden])").evaluate_all("all => all.map(el => el.dataset.id)")
+        chapter = lambda: page.locator("[role=tab][aria-selected=true]").get_attribute("data-section")
+
+        rail = lambda: page.evaluate("Math.round(document.getElementById('tabs').getBoundingClientRect().top)")
+
+        def follow(tab, mark, ids, name, keyboard=False):
+            page.locator(f"[role=tab][data-section={tab}]").click()
+            mark.scroll_into_view_if_needed()
+            y, top = page.evaluate("scrollY"), rail()
+            if keyboard:
+                mark.focus()
+                page.keyboard.press("Enter")
+            else:
+                box = mark.bounding_box()
+                page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            require(chapter() == "cases" and shown() == ids, f"{name}: {shown()} instead of {ids}")
+            require(rail() == top, f"{name}: tabs moved from {top} to {rail()}")
+            note = page.locator(".case-origin p").inner_text()
+            require(note.endswith(f"{len(ids)}問") and "載っている" not in note, f"{name}: {note}")
+            require(not page.locator(".readout:not([hidden]),.selected-row").count(), f"{name} also pins a value")
+            page.keyboard.press("Enter")  # The back button holds the focus.
+            require(chapter() == tab and abs(page.evaluate("scrollY") - y) < 2 and mark.evaluate("el => el === document.activeElement"),
+                    f"{name}: position after returning")
+            require(len(shown()) == len(rows), f"{name}: filter after returning")
+
+        stats = page.locator(".stats .drill")
+        follow("summary", stats.nth(0), expect(1, "correct"), "correct count")
+        follow("summary", stats.nth(1), expect(1, "wrong"), "wrong count", True)
+        for method in (0, 1):
+            follow("summary", page.locator(".pair .track").nth(method), expect(method, "wrong"), "summary bar")
+            follow("graphs", page.locator(".grid .track").nth(method), expect(method, "wrong"), "bar")
+        columns = page.locator(".grid rect[data-tip]")
+        for i, area in enumerate(size):
+            for method in (0, 1):
+                mark, ids = columns.nth(2*i + method), expect(method, "wrong", area)
+                if ids and good[area][method]:
+                    follow("graphs", mark, ids, f"column {area} {method}", method == 1)
+        for area in ("A", "C"):
+            follow("graphs", page.locator(f".pie [data-tip={area}]"), expect(1, "wrong", area), f"pie {area}", True)
+        for method in (0, 1):
+            for part, kind in enumerate(("correct", "wrong")):
+                follow("graphs", page.locator(".split").nth(method).locator("span").nth(part), expect(method, kind), f"stack {method} {kind}")
+        # B has no wrong answers with the new method, so its column still pins the value.
+        columns.nth(3).click()
+        require(chapter() == "graphs" and page.locator(".readout:not([hidden])").count() == 1, "nothing to open")
+        # A filter set by hand returns after following a mark.
+        page.locator("[role=tab][data-section=cases]").click()
+        page.locator(".case-tools input").fill("A2")
+        page.locator("[role=tab][data-section=summary]").click()
+        stats.nth(1).click()
+        page.locator(".case-tools input").fill("C2")
+        require(page.locator(".case-origin p").inner_text() == "", "stale description")
+        page.locator(".case-origin button").click()
+        require(shown() == ["A-2"], "earlier filter")
+        stats.nth(1).click()
+        page.locator("[role=tab][data-section=graphs]").click()
+        page.locator("[role=tab][data-section=cases]").click()
+        require(not page.locator(".case-origin").is_visible(), "origin after leaving")
+        # The check page used in reviews follows these marks as well.
+        source = (folder / "drill-full.html").read_text(encoding="utf8")
+        checked = folder / "drill-check.html"
+        checked.write_text(harness(source, "drill"), encoding="utf8")
+        page.goto(checked.as_uri())
+        page.wait_for_function("document.querySelector('pre').textContent !== '検査中'", timeout=30000)
+        failures = [screen["failures"] for screen in json.loads(page.locator("pre").text_content())["screens"]]
+        require(failures and not any(failures), f"check page {failures}")
+        # Lists that leave questions out say so instead of looking complete.
+        page.goto(write("part", dict(scope="part", rows=[row for row in rows if row["id"] == "A-5"])))
+        page.locator(".stats .drill").nth(1).click()
+        require("改良の誤答3問のうち、この資料に載っている1問" == page.locator(".case-origin p").inner_text(), "part")
+        page.locator(".case-origin button").click()
+        page.locator("[role=tab][data-section=graphs]").click()
+        page.locator(".pie [data-tip=C]").press("Enter")
+        require(not shown() and "載っていません" in page.locator(".case-origin p").inner_text(), "area without listed questions")
+        page.goto(write("long", dict(rows=rows), "前置き。" * 1500))
+        page.locator(".stats .drill").nth(1).click()
+        box = page.locator(".case-origin").bounding_box()
+        require(60 <= box["y"] < 300, f"origin below a long introduction {box}")
+        page.goto(write("other", dict(methods=["別"], rows=[dict(id="x", question="q", results=[dict(verdict="wrong")])])))
+        require(not page.locator(".stats .drill").count(), "unrelated evaluation")
+        page.locator(".pair .track").first.click()
+        require(page.locator(".readout:not([hidden])").count() == 1, "unrelated evaluation pins")
+        require(not errors, f"drill {errors}")
+    print("drill ok")
+
+
 def check_mixed(browser, folder):
     """Every kind of diagram twice, in two chapters: using one must leave all the others alone."""
     from render.document import asset
@@ -1755,5 +1867,6 @@ def verify_browser():
             check_conditions(browser, Path(tmp))
             check_tab_position(browser, Path(tmp))
             check_cases(browser, Path(tmp))
+            check_drill(browser, Path(tmp))
         finally:
             browser.close()

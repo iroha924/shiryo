@@ -274,7 +274,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     if generator in CONDITIONS:
         extras["conditions"] = conditions
     if generator in CASES:
-        extras["cases"] = partial(cases, evaluation=doc.get("evaluation"))
+        extras["cases"] = partial(cases, evaluation=doc.get("evaluation"), drill=generator in WITHHELD)
     diagram_ids = set()
 
     def inline_diagram(data):
@@ -552,6 +552,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 require(runtime.count("querySelectorAll('.cases')") == 1, "unexpected cases runtime")
                 runtime = runtime.replace("querySelectorAll('.cases')", "querySelectorAll('.cases:has(.case-tools)')")
             js += "\n" + runtime
+            if generator in WITHHELD and facts:
+                js += asset("scripts/drill.js")
+                extra += asset("styles/drill.css")
             for old, new in {
                 ".compare,summary,": ".compare,summary:not(.case>summary),.case>summary .verdict,.case-tools,",
                 "context:el.closest('figure')?": "context:el.closest('.case')?.dataset.id || (el.closest('figure')?",
