@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8','1.11.9'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -373,7 +373,7 @@ async function measure(window) {
         }
         const marks = chart.querySelectorAll('[data-tip]')
         if (!marks.length) {
-          if (['histogram','waterfall','bubble'].includes(chart.dataset.kind)) failures.push(section + ' missing ' + chart.dataset.kind)
+          if (['histogram','waterfall','bubble','sankey'].includes(chart.dataset.kind)) failures.push(section + ' missing ' + chart.dataset.kind)
           continue
         }
         const targets = new Set([marks[0], marks[marks.length-1]])
@@ -382,6 +382,27 @@ async function measure(window) {
         if (plot) {
           const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
           const input = source.pages[section].blocks.filter(block=>block.chart)[index].chart
+          if (input.kind === 'sankey') {
+            const rows = chart.querySelectorAll('details tbody tr')
+            const links = chart.querySelectorAll('.sk-link')
+            const bands = [...chart.querySelectorAll('.sk-band')]
+            if (rows.length !== input.links.length || links.length !== rows.length)
+              failures.push(section + ' sankey length')
+            input.links.forEach(({from,to,value},i)=>{
+              const cells = rows[i]?.cells
+              const band = bands.filter(b=>b.dataset.rows === String(i))
+              if (cells?.[0]?.textContent !== from || cells?.[1]?.textContent !== to ||
+                  Number(cells?.[2]?.textContent) !== value ||
+                  band.length !== Number(cells?.[3]?.textContent === '帯') ||
+                  (value === 0 && band.length)) failures.push(section + ' sankey row ' + i)
+              for (const mark of [links[i],...band]) {
+                if (mark?.dataset.rows !== String(i) || mark.dataset.tip !== from+' → '+to ||
+                    Number(mark.dataset.value.split(' ')[0]) !== value)
+                  failures.push(section + ' sankey link ' + i)
+                if (mark) targets.add(mark)
+              }
+            })
+          }
           if (input.kind === 'waterfall') {
             const rows = chart.querySelectorAll('details tbody tr')
             if (marks.length !== input.steps.length || rows.length !== input.steps.length)

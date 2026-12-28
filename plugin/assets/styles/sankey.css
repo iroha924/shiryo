@@ -1,0 +1,16 @@
+.plot[data-kind=sankey] :is(output,td,th,caption,.axes,.sk-link){overflow-wrap:anywhere;white-space:normal}
+.plot[data-kind=sankey] table{table-layout:fixed}
+.plot[data-kind=sankey] .sk-band{fill-opacity:.4}
+.plot[data-kind=sankey] .sk-band:is(:hover,:focus-visible,[aria-pressed=true]){fill-opacity:.72}
+.plot[data-kind=sankey] svg text{font-size:14px;font-weight:700;pointer-events:none;paint-order:stroke;stroke:var(--surface,#fff);stroke-width:4px;stroke-linejoin:round}
+.sk-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.sk-link{display:flex;align-items:center;gap:.6em;text-align:left;padding:.55em .8em;border:1px solid var(--line);border-radius:8px}
+.sk-link:before{content:"";width:.6em;height:.6em;background:var(--band);flex:none;border-radius:50%}
+.sk-link span{margin-left:auto;text-align:right}
+.sk-link:hover{border-color:var(--ink)}
+#report .sk-balance :is(th,td):last-child{text-align:left;width:36%}
+.sk-balance th:first-child{width:22%}
+.sk-balance{margin-top:18px}
+.sk-balance td:nth-child(4){font-weight:700}
+@media screen{.plot[data-kind=sankey] table{min-width:36em}}
+@media print{.sk-links{display:none}}

@@ -15,8 +15,9 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.8"
-BUBBLE = (GENERATOR,)
+GENERATOR = "1.11.9"
+SANKEY = (GENERATOR,)
+BUBBLE = ("1.11.8",) + SANKEY
 WATERFALL = ("1.11.7",) + BUBBLE
 CONFUSION = ("1.11.6",) + WATERFALL
 HISTOGRAM = ("1.11.5",) + CONFUSION
@@ -243,6 +244,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     )
     chart_kinds = [block["chart"].get("kind") for page in doc.get("pages", {}).values()
                    for block in page["blocks"] if isinstance(block, dict) and isinstance(block.get("chart"), dict)]
+    require("sankey" not in chart_kinds or generator in SANKEY, "sankey requires generator 1.11.9 or later")
     require("bubble" not in chart_kinds or generator in BUBBLE, "bubble requires generator 1.11.8 or later")
     require("waterfall" not in chart_kinds or generator in WATERFALL, "waterfall requires generator 1.11.7 or later")
     require("confusion" not in chart_kinds or generator in CONFUSION, "confusion requires generator 1.11.6 or later")
@@ -414,6 +416,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extra += asset("styles/plots.css")
     if "confusion" in chart_kinds:
         extra += asset("styles/confusion.css")
+    if "sankey" in chart_kinds:
+        extra += asset("styles/sankey.css")
     if "bubble" in chart_kinds:
         extra += asset("styles/bubble.css")
     if "waterfall" in chart_kinds:

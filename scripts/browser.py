@@ -17,6 +17,18 @@ CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' 
 MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
+SANKEY = dict(kind="sankey", title="受付から完了までの流れ", unit="件", stages=[
+    [dict(name="受付")],
+    [dict(name="窓口", reason="本人確認の書類を待っているため、5件を保留"), dict(name="オンライン")],
+    [dict(name="完了")],
+], links=[
+    {"from": "受付", "to": "窓口", "value": 60},
+    {"from": "窓口", "to": "完了", "value": 55},
+    {"from": "受付", "to": "オンライン", "value": 40},
+    {"from": "オンライン", "to": "完了", "value": 40},
+])
+
+
 BUBBLE = dict(kind="bubble", title="費用と応答時間で見る処理件数",
               x=dict(name="費用", unit="円"), y=dict(name="応答時間", unit="秒"),
               size=dict(name="処理件数", unit="件"), points=[
@@ -70,6 +82,16 @@ def samples(folder):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
         if key == "preview-g01":
+            columns = [[dict(name=prefix+str(i)) for i in range(6)] for prefix in ("出発", "到着")]
+            dense = dict(SANKEY, title="全経路", stages=columns, links=[
+                {"from": a["name"], "to": b["name"], "value": 1}
+                for a in columns[0] for b in reversed(columns[1])])
+            sparse = dict(SANKEY, title="小さい流量", stages=[
+                [dict(name=node["name"]) for node in stage] for stage in SANKEY["stages"]
+            ], links=[dict(link, value=v) for link, v in zip(SANKEY["links"], [1, 0, 1000, 1000])])
+            doc["pages"]["sankey"] = {"label": "流量", "blocks": [
+                {"chart": SANKEY}, {"chart": sparse}, {"chart": dense},
+            ]}
             doc["pages"]["bubble"] = {"label": "処理件数", "blocks": [
                 {"chart": BUBBLE},
                 {"chart": dict(BUBBLE, title="近接", points=[
@@ -178,6 +200,47 @@ def check_table_resize(page):
                 Math.abs(table.offsetWidth - expected) > 1) throw Error('table resize')
         }
     }""")
+
+
+def check_sankey(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=sankey]').click()
+    plots = frame.locator('[data-kind=sankey]')
+    plot = plots.first
+    require("終点合計 95 件" in plot.locator(".axes").inner_text(), "sankey total")
+    require(plot.locator(".sk-balance tbody tr").first.locator("td").all_text_contents()[:3] ==
+            ["60", "55", "-5"], "sankey balance")
+    for i, link in enumerate(SANKEY["links"]):
+        band = plot.locator(".sk-band").nth(i)
+        thickness = band.evaluate("""el=>{
+            const coords = el.getAttribute('d').split(/[MCVZ ]+/).filter(Boolean).map(Number)
+            return coords[8]-coords[7]
+        }""")
+        require(abs(thickness-2.1*link["value"]) < 0.001, "sankey scale")
+        band.click(timeout=5000)
+        selected = plots.locator("details tr.selected-row")
+        require(selected.locator("th,td").all_text_contents()[:3] ==
+                [link["from"], link["to"], str(link["value"])], "sankey selection")
+        band.press("Escape")
+        require(not selected.count(), "sankey reset")
+    sparse = plots.nth(1)
+    require(sparse.locator(".sk-band").count() == 2, "sankey small flow")
+    for i, status in enumerate(["微小", "0（帯なし）"]):
+        button = sparse.locator(".sk-link").nth(i)
+        button.press("Enter")
+        require(plots.locator("tr.selected-row td").last.inner_text() == status, "sankey keyboard")
+        button.press("Escape")
+    require(plots.last.locator(".sk-band").count() == 36, "sankey dense")
+    frame.evaluate("""() => {
+        document.getElementById('find-open').click()
+        const input = document.querySelector('#find-box input')
+        input.value = '書類を待っている'
+        input.dispatchEvent(new Event('compositionend'))
+    }""")
+    require(frame.locator(".find-list [data-hit]").count() == 1, "sankey reason search")
+    frame.locator("#find-box input").press("Enter")
+    require(plots.locator(".sk-balance .find-hit").is_visible(), "sankey reason result")
+    page.keyboard.press("Escape")
 
 
 def check_bubble(page):
@@ -432,6 +495,7 @@ def verify_browser():
                         require(screen == dict(width=w, height=h, sections=sections, failures=[]),
                                 f"{path.stem}: {screen}")
                     if path.stem.startswith("preview-g01-"):
+                        check_sankey(page)
                         check_bubble(page)
                         check_waterfall(page)
                         check_confusion(page)
@@ -449,6 +513,12 @@ def verify_browser():
                         check_print_resize(page)
                     if path.stem.startswith("preview-g01-"):
                         page.frames[1].evaluate("""() => {
+                            for (const chart of document.querySelectorAll('[data-kind=sankey]')) {
+                                for (const table of chart.querySelectorAll('table')) {
+                                    if (!table.offsetHeight || table.scrollWidth > chart.clientWidth+1)
+                                        throw Error('sankey print')
+                                }
+                            }
                             for (const chart of document.querySelectorAll('[data-kind=bubble]')) {
                                 const table = chart.querySelector('details table')
                                 if (!table.offsetHeight || table.scrollWidth > chart.clientWidth+1 ||

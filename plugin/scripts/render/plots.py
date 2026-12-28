@@ -647,9 +647,128 @@ def bubble(data):
     return body, headers, rows
 
 
+def sankey_flows(data):
+    stages = array(data["stages"], 2, 5)
+    labels = []
+    reasons = {}
+    for stage in stages:
+        column = []
+        for node in array(stage, 1, 6):
+            fields(node, "name", "reason")
+            text(node["name"], 14)
+            column.append(node["name"])
+            if "reason" in node:
+                text(node["reason"], 160)
+                reasons[node["name"]] = node["reason"]
+        labels.append(column)
+    names([name for column in labels for name in column], 2, 20, 14)
+    positions = {name: (i, j) for i, column in enumerate(labels) for j, name in enumerate(column)}
+    incoming = {name: {} for name in positions}
+    outgoing = {name: {} for name in positions}
+    for i, link in enumerate(array(data["links"], 1, 36)):
+        fields(link, "from to value")
+        a, b, value = link["from"], link["to"], link["value"]
+        text(a, 14)
+        text(b, 14)
+        number(value)
+        require(value >= 0, "expected nonnegative flow")
+        require(a in positions and b in positions, f"unknown endpoint: {a} → {b}")
+        require(positions[b][0] == positions[a][0]+1, f"expected next stage: {a} → {b}")
+        require(b not in outgoing[a], f"duplicate link: {a} → {b}")
+        outgoing[a][b] = incoming[b][a] = i
+
+    balances, amounts = [], {}
+    for name, (stage, _) in positions.items():
+        require(stage == 0 or incoming[name], f"missing incoming link: {name}")
+        require(stage == len(labels)-1 or outgoing[name], f"missing outgoing link: {name}")
+        before = total(data["links"][i]["value"] for i in incoming[name].values())
+        after = total(data["links"][i]["value"] for i in outgoing[name].values())
+        amounts[name] = max(before, after)
+        middle = 0 < stage < len(labels)-1
+        delta = after-before
+        require(name not in reasons or (middle and delta), f"reason requires an intermediate difference: {name}")
+        if middle:
+            balances.append([name, before, after, f"{delta:+}" if delta else "0",
+                             reasons.get(name, "理由未記載") if delta else "—"])
+    return labels, incoming, outgoing, balances, amounts
+
+
+def sankey(data):
+    unit = data["unit"]
+    text(unit, 16)
+    with localcontext() as context:
+        context.prec = 350
+        labels, incoming, outgoing, balances, amounts = sankey_flows(data)
+        totals = [sum(amounts[name] for name in column) for column in labels]
+        largest = max(totals)
+        scale = 210 / largest if largest else Decimal(0)
+        widths = [float(Decimal(str(link["value"])) * scale) for link in data["links"]]
+        heights = {name: float(amount * scale) for name, amount in amounts.items()}
+
+    width = max(780, 260*(len(labels)-1)+240)
+    height = (210 if largest else 0) + 68*max(map(len, labels)) + 20
+    nodes, starts, ends = [], {}, {}
+    for stage, column in enumerate(labels):
+        x = 120 + stage*(width-240)/(len(labels)-1)
+        gap = (height-sum(heights[n] for n in column))/len(column)
+        y = gap/2+14
+        for j, name in enumerate(column):
+            h = heights[name]
+            nodes.append(f'<text x="{x}" y="{y-11}" text-anchor="middle">{escape(name)}</text>')
+            if h >= 1:
+                nodes.append(f'<rect x="{x-6}" y="{y}" width="12" height="{h}" rx="2" fill="var(--ink)"/>')
+            else:
+                nodes.append(f'<path d="M{x-6} {y}h12" stroke="var(--ink)"/>')
+            # Stack in the opposite column's order, retaining the original link index.
+            for ports, target, side, adjacent in ((incoming[name], ends, -6, stage-1),
+                                                  (outgoing[name], starts, 6, stage+1)):
+                offset = y
+                if ports:
+                    for other in labels[adjacent]:
+                        if other in ports:
+                            i = ports[other]
+                            target[i] = (x+side, offset, j)
+                            offset += widths[i]
+            y += h+gap
+
+    bands, buttons, rows = [], [], []
+    for i, link in enumerate(data["links"]):
+        a, b, value = link["from"], link["to"], link["value"]
+        x, y, src = starts[i]
+        u, v, dst = ends[i]
+        mid = (x+u)/2
+        w = widths[i]
+        color = f"var(--c{1+(dst if len(outgoing[a]) > 1 else src)})"
+        label = f"{a} → {b}"
+        status = "0（帯なし）" if not value else "微小" if w < 1 else "帯"
+        amount = f"{value} {unit}" + ("（微小）" if status == "微小" else "")
+        attrs = mark([i], label, amount)
+        if w >= 1:
+            path = (f"M{x} {y} C{mid} {y} {mid} {v} {u} {v} V{v+w} "
+                    f"C{mid} {v+w} {mid} {y+w} {x} {y+w}Z")
+            bands.append(f'<path class="sk-band" fill="{color}" d="{path}" {attrs}/>')
+        buttons.append(f'<button class="sk-link" type="button" style="--band:{color}" {attrs}>'
+                       f'{escape(label)}<span>{escape(amount)}</span></button>')
+        rows.append([a, b, value, status])
+
+    body = (f'<div class="axes">始点合計 {totals[0]} {escape(unit)}　→　終点合計 {totals[-1]} {escape(unit)}'
+            '　｜　帯の幅は流量に比例</div>')
+    body += canvas(data["title"], width, height, bands+nodes)
+    if any(w < 1 for w in widths):
+        body += '<small>流量0と、幅が小さすぎる正の流量（微小）は帯を省略し、元表に示します。</small>'
+    body += f'<div class="sk-links">{"".join(buttons)}</div>'
+    if balances:
+        summary = table(f"中継点の収支（{unit}）　差は流出から流入を引いた値",
+                        ["中継点", "流入", "流出", "差", "理由"], balances)
+        body += f'<div class="sk-balance">{summary}</div>'
+    return body, ["出発点", "到着点", f"流量（{unit}）", "図の表示"], rows
+
+
 def plot(data):
     require(isinstance(data, dict), "expected chart object")
-    if data.get("kind") == "bubble":
+    if data.get("kind") == "sankey":
+        fields(data, "title kind unit stages links")
+    elif data.get("kind") == "bubble":
         fields(data, "title kind x y size points")
     elif data.get("kind") == "waterfall":
         fields(data, "title kind unit steps")
@@ -665,7 +784,9 @@ def plot(data):
         fields(data, "title kind unit labels series")
     text(data["title"], 100)
     kind = data["kind"]
-    if kind == "bubble":
+    if kind == "sankey":
+        body, headers, rows = sankey(data)
+    elif kind == "bubble":
         body, headers, rows = bubble(data)
     elif kind == "waterfall":
         body, headers, rows = waterfall(data)
@@ -698,7 +819,7 @@ def plot(data):
         else:
             body, headers, rows = bars(data)
     icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1, "boxplot": 6, "histogram": 9,
-            "waterfall": 6, "bubble": 1}[kind]
+            "waterfall": 6, "bubble": 1, "sankey": 6}[kind]
     title = data["title"]
     caption = title if kind in ("scatter", "pie", "radar", "bubble") else f'{title}（{data["unit"]}）'
     return (f'<figure class="plot" data-kind="{kind}"><h2>{ICONS[icon]}{escape(title)}</h2>{body}'

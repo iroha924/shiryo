@@ -22,6 +22,13 @@ def scatter():
                 points=[dict(id=i, x=x, y=y) for i, x, y in [("A", -2, 3), ("B", 4, -5), ("C", -2, 3)]])
 
 
+def sankey(a=60, b=40, c=55, d=40):
+    return dict(kind="sankey", title="受付の内訳", unit="件",
+                stages=[[dict(name="受付")], [dict(name="東"), dict(name="西")], [dict(name="完了")]],
+                links=[{"from": start, "to": end, "value": value} for start, end, value in [
+                    ("西", "完了", d), ("受付", "東", a), ("東", "完了", c), ("受付", "西", b)]])
+
+
 def report(*charts):
     return dict(version=1, id="sample", title="集計", summary=dict(title="概要", text="作例"),
                 pages=dict(results=dict(label="集計結果", blocks=[dict(chart=c) for c in charts])))
@@ -39,6 +46,75 @@ class PlotTests(unittest.TestCase):
             self.assertEqual(load_report(raw), doc)
         with self.assertRaises(ValueError):
             render(report(counts()), "1.8.1")
+
+    def test_sankey(self):
+        chart = sankey()
+        chart["stages"][1][0]["reason"] = "保留中"
+        doc = report(chart, scatter())
+        raw = render(doc)
+        self.assertEqual(load_report(raw), doc)
+        self.assertIn("東</th><td>60</td><td>55</td><td>-5</td><td>保留中</td>", raw)
+        self.assertIn("西</th><td>40</td><td>40</td><td>0</td>", raw)
+        with self.assertRaisesRegex(ValueError, "sankey"):
+            render(doc, "1.11.8")
+        old = render(report(scatter()), "1.11.8")
+        self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
+                         "9aa051be0dce467fb68f96e03c9eabe49fc7babeaa6dc63af54b12aa10145ede")
+        self.assertEqual(load_report(old), report(scatter()))
+
+    def test_sankey_balance(self):
+        balanced = render(report(sankey(c=60)))
+        self.assertIn("始点合計 100 件　→　終点合計 100 件", balanced)
+        self.assertNotIn("理由未記載", balanced)
+        raw = render(report(sankey(c=55, d=45)))
+        for delta in ("-5", "+5"):
+            self.assertIn(f"<td>{delta}</td><td>理由未記載</td>", raw)
+        chart = sankey(0, 0, 0, 0)
+        raw = render(report(chart))
+        self.assertNotIn('class="sk-band"', raw)
+        self.assertEqual(raw.count('class="sk-link"'), 4)
+        chart["stages"].append([dict(name="集計")])
+        chart["links"].append({"from": "完了", "to": "集計", "value": 0.3})
+        chart["links"][0]["value"] = 0.1
+        chart["links"][2]["value"] = 0.2
+        self.assertIn("完了</th><td>0.3</td><td>0.3</td><td>0</td>", render(report(chart)))
+        chart["links"][0]["value"] = chart["links"][4]["value"] = 10**12
+        chart["links"][2]["value"] = 1e-16
+        raw = render(report(chart))
+        self.assertIn("<td>-1E-16</td>", raw)
+        self.assertIn("微小", raw)
+
+    def test_sankey_invalid(self):
+        chart = sankey()
+        links = chart["links"]
+        for link in [links[1], {"from": "完了", "to": "東", "value": 0},
+                     {"from": "東", "to": "東", "value": 0},
+                     {"from": "受付", "to": "完了", "value": 1},
+                     {"from": "南", "to": "東", "value": 1}]:
+            with self.assertRaises(ValueError):
+                render(report(dict(chart, links=[link, *links[1:]])))
+        for value in (-1, None, True, 10**12+1):
+            with self.assertRaises(ValueError):
+                render(report(sankey(a=value)))
+        with self.assertRaises(ValueError):
+            render(report(dict(chart, links=links[1:])))
+        for node in [chart["stages"][0][0], chart["stages"][1][1]]:
+            node["reason"] = "不要"
+            with self.assertRaises(ValueError):
+                render(report(chart))
+            del node["reason"]
+
+    def test_sankey_stages(self):
+        stages = [[dict(name=f"{i}-{j}") for j in range(4)] for i in range(5)]
+        links = [{"from": f"{i}-{j}", "to": f"{i+1}-{j}", "value": 1}
+                 for i in range(4) for j in range(4)]
+        chart = dict(sankey(), stages=stages, links=links)
+        self.assertEqual(load_report(render(report(chart))), report(chart))
+        for invalid in [stages[:1], stages + [[dict(name="追加")]],
+                        [stages[0] + [dict(name="追加")], *stages[1:]],
+                        [stages[0], stages[0]], [[], *stages[1:]]]:
+            with self.assertRaises(ValueError):
+                render(report(dict(chart, stages=invalid)))
 
     def test_bubble(self):
         chart = dict(scatter(), kind="bubble", size=dict(name="処理数", unit="件"))
