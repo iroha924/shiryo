@@ -13,6 +13,16 @@
 - **読む人の操作**: 資料内の検索、表の並べ替えと絞り込み、図の拡大と全画面表示、明るい画面と暗い画面の切り替え、選んだ章だけを順に見せるプレゼン、印刷
 - **見た目**: どの資料も同じデザインでそろいます。色や書体は、完成した資料を渡して頼めば変えられます
 
+## 見本
+
+よく使うものの一部です。データは架空のものです。画像を押すと大きく表示できます。
+
+| | | |
+| :-: | :-: | :-: |
+| <img src="docs/images/flow.png" alt="フロー図の見本" width="280"><br>フロー図 | <img src="docs/images/sequence.png" alt="シーケンス図の見本" width="280"><br>シーケンス図 | <img src="docs/images/system.png" alt="システム構成図の見本" width="280"><br>システム構成図 |
+| <img src="docs/images/er.png" alt="ER図の見本" width="280"><br>ER図 | <img src="docs/images/gantt.png" alt="ガントチャートの見本" width="280"><br>ガントチャート | <img src="docs/images/mindmap.png" alt="マインドマップの見本" width="280"><br>マインドマップ |
+| <img src="docs/images/line.png" alt="折れ線グラフの見本" width="280"><br>折れ線グラフ | <img src="docs/images/sankey.png" alt="サンキー図の見本" width="280"><br>サンキー図 | <img src="docs/images/cases.png" alt="AI の評価結果の見本" width="280"><br>AI の評価結果 |
+
 ## 導入
 
 Python 3.9 以上と Git が必要です。このリポジトリは非公開なので、先に GitHub の閲覧権限を受け取り、手元の Git から読める状態にしてください。

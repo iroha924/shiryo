@@ -50,6 +50,8 @@ def development(root):
         yield f".claude/skills/{name}/SKILL.md"
     for name in FIXTURES:
         yield f"examples/{name}.json"
+    for name in ("cases", "er", "flow", "gantt", "line", "mindmap", "sankey", "sequence", "system"):
+        yield f"docs/images/{name}.png"
     for pattern in ("tests/test_*.py", "scripts/*.py"):
         for path in root.glob(pattern):
             yield path.relative_to(root).as_posix()
