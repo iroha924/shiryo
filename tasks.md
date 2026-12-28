@@ -13,15 +13,15 @@
 
 ### 再開する場所
 
-- 引き継ぎを含むブランチは `docs/dev-handoff`。製品コードは `feat/c01-confusion` の `ad30854` まで含む。[混同行列の両 OS の CI](https://github.com/iroha924/shiryo/actions/runs/52238133293) は成功。引き継ぎ文書とテストも含めて続けるため、このブランチの先端を次の起点候補にする。
-- 記録時の `main` は `1522d17`。D05 から C01-4 までの10コミットが未統合で、main の作業一覧では次が D05 に見える。main へ反映すると配布される。起点を合わせるためのマージや配布は行わない。
-- `git status -sb`、`git branch -vv`、`git log -1 --oneline --decorate` で現在地を確認する。`git merge-base --is-ancestor ad30854 HEAD` が成功しても、引き継ぎの変更まで入っているとは限らない。`docs/dev-handoff` の先端も含むか確認する。統合済みや履歴変更の場合は [Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順 に従って実際の差分を優先する。
+- 次の起点は、引き継ぎ整備 `289d56f` を含む最新の `main`。このコミットには [混同行列までの実装](https://github.com/iroha924/shiryo/actions/runs/52238133293) と [両ホストの再開手順](https://github.com/iroha924/shiryo/actions/runs/52274798651) が含まれる。統合後は個別の作業ブランチを必要としない。
+- `git status -sb` と `git branch -vv` で変更と追跡先を調べ、`git ls-remote origin refs/heads/main` の結果と手元の `main` を照合する。`git merge-base --is-ancestor 289d56f main` が成功しない場合は、未統合か履歴が変わっていないかを調べ、古い状態で実装を始めない。[Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順を参照。
+- 配布版 1.11.0 の対象は D05、S02、S03、図の印刷とコード表示の修正、C01-1〜4。HTML の生成形式は 1.11.6。ロードマップの 1.11 で予定した C01-5 以降と C02 は未実装。
 
 ### 最初に確かめること
 
 1. [設計判断の基準](ROADMAP.md#設計判断の基準) と [全版で守ること](ROADMAP.md#全版で守ること)、[G01 の入力と操作](#g01)、[C01 の判断記録](#c01-decisions) を読む。
 2. [C01](#c01) の作例を手計算してから、リンク先の実装と検査を確認する。直前の作業では、印刷用の表が検索結果に重複し、非表示の割合が読めなかった。図と元表を併用する場合も検索と印刷を別々に試す。
-3. 実装に入る前に、読者の問い、起点、変更案と対象外、判断が必要な点、検査方法を示す。今回の引き継ぎ整備は C01-5 の入力形式や実装、main への反映の承認を含まない。
+3. 実装に入る前に、読者の問い、起点、変更案と対象外、判断が必要な点、検査方法を示す。今回の統合と配布の承認は次の機能には引き継がない。
 
 ## 開発環境と配布
 
