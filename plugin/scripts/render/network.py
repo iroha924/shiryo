@@ -7,7 +7,7 @@ from render.icons import check_icon, draw
 from render.routes import units
 
 
-def network(data, compact=False, precise=False, dense=False):
+def network(data, compact=False, precise=False, dense=False, apart=False):
     fields(data, "title description nodes edges", "icons")
     text(data["title"])
     text(data["description"])
@@ -50,7 +50,7 @@ def network(data, compact=False, precise=False, dense=False):
              '<defs><marker id="arrow" viewBox="0 0 10 10" orient="auto" refX="9" refY="5" markerWidth="6" markerHeight="6">'
              '<path d="M0 0L10 5L0 10Z" fill="#665e55"/></marker></defs>']
     if compact:
-        tree = tree_layout(labels, edges, parts, precise, icons)
+        tree = tree_layout(labels, edges, parts, precise, icons, apart)
         if tree:
             return wrap(tree, notes)
     for i, (a,b,side,lane) in enumerate(routes):
@@ -88,7 +88,7 @@ def wrap(parts, notes):
             '<ul class="changes">'+"".join(notes)+'</ul></div>')
 
 
-def tree_layout(labels, edges, parts, precise, icons):
+def tree_layout(labels, edges, parts, precise, icons, apart):
     children = defaultdict(list)
     parents = set()
     for src, dst, _ in edges:
@@ -118,6 +118,8 @@ def tree_layout(labels, edges, parts, precise, icons):
     place(roots.pop(), 0)
     if len(positions) != len(labels):
         return None
+    levels, lower = spread(positions, children, box) if apart else ({}, {})
+    positions = {node: (x, y+sum(extra for level, extra in lower.items() if level < y)) for node, (x, y) in positions.items()}
     width = pitch*leaves
     height = max(y for x,y in positions.values())+24
     parts[0] = (f'<svg class="flow network" data-tree="" viewBox="0 0 {width} {height}" '
@@ -128,11 +130,16 @@ def tree_layout(labels, edges, parts, precise, icons):
         group = children[src]
         x += (group.index(dst)-(len(group)-1)/2)*box/len(group)
         route = f'M{x} {y+17}C{x} {y+37} {z} {w-37} {z} {w-17}'
+        spot, bend = f'x="{(x+z)/2+(14 if x<=z else -14)}" y="{y+40 if x==z else y+30}"', ""
         if precise:
-            route = elbow(x, y+17, z, w-17)
-        parts.append(f'<g class="flow-edge" data-from="n{src}" data-to="n{dst}">'
+            level = levels.get(dst)
+            route = elbow(x, y+17, z, w-17, None if level is None else y+27+8*level)
+            if level is not None:
+                # The number stands beside its own arrow, since the lines above belong to several branches.
+                spot, bend = f'x="{z+14}" y="{w-27}"', f' data-bend="{(10+8*level)/(w-y-34):.4f}"'
+        parts.append(f'<g class="flow-edge" data-from="n{src}" data-to="n{dst}"{bend}>'
                      f'<path class="route" id="edge{i}" pathLength="100" d="{route}"/>'
-                     f'<text x="{(x+z)/2+(14 if x<=z else -14)}" y="{y+40 if x==z else y+30}">{i+1}</text></g>')
+                     f'<text {spot}>{i+1}</text></g>')
     for i, label in enumerate(labels):
         x,y = positions[i]
         parts.append(f'<g class="flow-node" tabindex="0" role="button" aria-pressed="false" data-node="n{i}">'
@@ -141,10 +148,24 @@ def tree_layout(labels, edges, parts, precise, icons):
     return parts
 
 
-def elbow(x, start, z, end):
+def spread(positions, children, box):
+    """Give branches that would share a line their own heights, the farthest one highest."""
+    levels, lower = {}, defaultdict(int)
+    for src, group in children.items():
+        x, y = positions[src]
+        ports = {dst: x+(i-(len(group)-1)/2)*box/len(group) for i, dst in enumerate(group)}
+        for side in (-1, 1):
+            far = sorted((dst for dst in group if (positions[dst][0]-ports[dst])*side >= 1), key=lambda dst: -side*positions[dst][0])
+            if any((positions[b][0]-ports[a])*side > 0 for a, b in zip(far, far[1:])):
+                levels.update({dst: i for i, dst in enumerate(far)})
+                lower[y] = max(lower[y], 8*(len(far)-1))
+    return levels, lower
+
+
+def elbow(x, start, z, end, mid=None):
     if abs(z-x) < 1:
         return f"M{x} {start}L{z} {end}"
-    mid = (start+end)/2
+    mid = (start+end)/2 if mid is None else mid
     r = min(5, abs(z-x)/2)
     dx = r if z>x else -r
     return (f"M{x} {start}V{mid-r}Q{x} {mid} {x+dx} {mid}"

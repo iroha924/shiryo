@@ -222,7 +222,10 @@ class Plan:
             for _ in range(8):
                 routes, stuck = self.route(boxes, zones, size[None], order)
                 if stuck is None:
-                    return boxes, zones, size[None], routes
+                    spots = number_spots(routes)
+                    if spots:
+                        return boxes, zones, size[None], routes, spots
+                    break
                 # Whatever found no way goes first in the next attempt.
                 order.remove(stuck)
                 order.insert(0, stuck)
@@ -298,14 +301,15 @@ class Plan:
 
 
 def number_spots(routes):
-    """Keep each number near the start of its route, clear of other routes and numbers."""
+    """Keep each number near the start of its route, or return nothing when two numbers would touch."""
     spots = []
     for i, points in enumerate(routes):
         others = {p for j, other in enumerate(routes) if j != i for p in other}
         options = points[1:-1] or points[:1]
-        free = [p for p in options if p not in others
-                and all(abs(p[0]-x) > 1 or abs(p[1]-y) > 1 for x, y in spots)]
-        spots.append((free or [p for p in options if p not in others] or options)[0])
+        apart = [p for p in options if all(abs(p[0]-x) > 1 or abs(p[1]-y) > 1 for x, y in spots)]
+        if not apart:
+            return None
+        spots.append(next((p for p in apart if p not in others), apart[0]))
     return spots
 
 
@@ -320,9 +324,8 @@ def architecture(data):
     groups, services = check(data)
     links = tuple((link["from"], link["to"]) for link in data["connections"])
     # A report is drawn more than once while it is made and checked.
-    plan, boxes, zones, size, routes = solve(*(tuple((key, tuple(item.items())) for key, item in items.items())
+    plan, boxes, zones, size, routes, spots = solve(*(tuple((key, tuple(item.items())) for key, item in items.items())
                                             for items in (groups, services)), links)
-    spots = number_spots(routes)
     points = [p for route in routes for p in route]
     left = min([0, *(x for x, _ in points)])
     top = min([0, *(y for _, y in points)])
@@ -334,11 +337,13 @@ def architecture(data):
         return (x-left)*CELL+CELL//2, (y-top)*CELL+CELL//2
 
     full = {}
-    names = [item["name"] for item in services.values()]
     for key, item in services.items():
-        full[key] = item["name"]
-        if names.count(item["name"]) > 1 and "group" in item:
-            full[key] = f'{groups[item["group"]]["name"]}／{item["name"]}'
+        # Add as many surrounding groups as it takes to tell namesakes apart.
+        paths = {other: [(groups.get(k) or services[k])["name"] for k in plan.chain(other)]
+                 for other in services if services[other]["name"] == item["name"]}
+        own = paths.pop(key)
+        depth = next((n for n in range(1, len(own)) if all(own[-n:] != other[-n:] for other in paths.values())), len(own))
+        full[key] = "／".join(own[-depth:])
     parts = [f'<svg class="flow routed system arch" data-wide="" style="--natural:{width}px" viewBox="0 0 {width} {height}" '
              f'role="group" aria-label="{escape(data["description"])}">'
              '<defs><marker id="arrow" viewBox="0 0 10 10" orient="auto" refX="9" refY="5" markerWidth="6" markerHeight="6">'
@@ -369,7 +374,9 @@ def architecture(data):
         x, y = at(x, y)
         icon, middle = services[key].get("icon", PLAIN), x+ICON*CELL/2
         plain = icon.startswith("basic:")
-        words = "".join(f'<tspan x="{middle:g}" y="{y+ICON*CELL+15+15*n}">{escape(row)}</tspan>' for n, row in enumerate(plan.rows[key]))
+        # Searching reads the text as one line, so a space at the break stays without taking room.
+        gap = '<tspan font-size="0"> </tspan>' if "".join(plan.rows[key]) != services[key]["name"] else ""
+        words = gap.join(f'<tspan x="{middle:g}" y="{y+ICON*CELL+15+15*n}">{escape(row)}</tspan>' for n, row in enumerate(plan.rows[key]))
         parts.append(f'<g class="flow-node{" plain" if plain else ""}" tabindex="0" role="button" aria-pressed="false" data-node="n{i}" '
                      f'data-tall="{tall*CELL}" aria-label="{escape(full[key])}">'
                      f'<rect x="{x}" y="{y}" width="{ICON*CELL}" height="{ICON*CELL}" rx="6"/>'

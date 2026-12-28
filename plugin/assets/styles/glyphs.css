@@ -1,5 +1,5 @@
-.glyph,.glyph *{stroke:var(--rust);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.glyph,.glyph *{color:var(--rust);stroke:var(--rust);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .glyph :not([fill]){fill:none}
-.arch .glyph,.arch .glyph *{stroke:var(--ink)}
+.arch .glyph,.arch .glyph *{color:var(--ink);stroke:var(--ink)}
 #report .badge{fill:none;stroke:none}
 @media screen{[data-mode=dark] #report .badge{fill:#f3efe8}}

@@ -7,8 +7,13 @@ import argparse
 import json
 import re
 import zipfile
+from html import escape
 from pathlib import Path
+from xml.etree import ElementTree
 
+# Line icons become part of the page, so only plain shapes may pass.
+SHAPES = {"g": "", "path": "d", "circle": "cx cy r", "ellipse": "cx cy rx ry", "line": "x1 x2 y1 y2",
+          "polyline": "points", "polygon": "points", "rect": "x y width height rx ry"}
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / "plugin/assets/icons/library.zip"
 UNSAFE = re.compile(r"<script|<foreignObject|<image|\son[a-z]+=|href=\"(?!#)|url\((?![\"']?#)", re.I)
@@ -24,6 +29,32 @@ ALIASES = {
     "logo:postgresql": "postgres", "logo:kubernetes": "k8s", "logo:google-cloud": "gcp",
     "logo:microsoft-azure": "azure", "logo:nodejs-icon": "node",
 }
+
+
+def outline(name, body):
+    parts = []
+    for part in ElementTree.fromstring(f"<g>{body}</g>").iter():
+        extra = part.attrib.keys() - {*SHAPES.get(part.tag, "").split(), "fill", "transform"}
+        if part.tag not in SHAPES or extra or part.text and part.text.strip() or part.get("fill", "currentColor") != "currentColor":
+            raise SystemExit(f"unexpected drawing: basic:{name}")
+        if part.tag == "g":
+            if part.attrib:
+                raise SystemExit(f"unexpected group: basic:{name}")
+            continue
+        values = dict(part.attrib)
+        tag = part.tag
+        if tag == "rect":
+            # Page styles address the boxes of a diagram as rect, so an icon draws its own as paths.
+            x, y, w, h = (float(values.pop(key, 0)) for key in ("x", "y", "width", "height"))
+            rx, ry = values.pop("rx", None), values.pop("ry", None)
+            r = min(float(rx or ry or 0), w/2, h/2)
+            if ry not in (None, rx) and rx is not None:
+                raise SystemExit(f"unexpected corner: basic:{name}")
+            arc = lambda dx, dy: f"a{r:g} {r:g} 0 0 1 {dx:g} {dy:g}" if r else ""
+            tag, values["d"] = "path", (f"M{x+r:g} {y:g}h{w-2*r:g}{arc(r, r)}v{h-2*r:g}{arc(-r, r)}"
+                                        f"h{2*r-w:g}{arc(-r, -r)}v{2*r-h:g}{arc(r, -r)}z")
+        parts.append(f"<{tag} "+" ".join(f'{key}="{escape(value)}"' for key, value in values.items())+"/>")
+    return "".join(parts)
 
 
 def collect(atlas, lucide):
@@ -48,9 +79,7 @@ def collect(atlas, lucide):
         # The page supplies the line style, so the same drawing follows both light and dark screens.
         body = re.sub(r' (?:stroke(?:-[a-z]+)?|fill)="(?:currentColor|none|round|[\d.]+)"',
                       lambda m: m[0] if m[0] == ' fill="currentColor"' else "", item["body"])
-        if UNSAFE.search(body):
-            raise SystemExit(f"unexpected drawing: basic:{name}")
-        shelves.setdefault("basic", {})[name] = body
+        shelves.setdefault("basic", {})[name] = outline(name, body)
         index.append([f"basic:{name}", name.replace("-", " "), " ".join(former.get(name, [])), 0])
     missing = ALIASES.keys() - {row[0] for row in index}
     if missing:

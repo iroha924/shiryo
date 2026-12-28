@@ -211,8 +211,8 @@ def diagrams(doc, generator, identifier=None):
     parts = []
     if "network" in doc:
         data = doc["network"]
-        require("icons" not in data or generator in DRAWN, "network icons require generator 1.11.22 or later")
-        content = network(data, compact=generator in VIEWERS, precise=generator in PRECISE, dense=generator in ROUTED)
+        require(not isinstance(data, dict) or "icons" not in data or generator in DRAWN, "network icons require generator 1.11.22 or later")
+        content = network(data, compact=generator in VIEWERS, precise=generator in PRECISE, dense=generator in ROUTED, apart=generator in DRAWN)
         hint = ("番号は一覧の経路に対応。クリックで固定、余白で解除" if generator in ROUTED else
                 "図と番号付きの説明は連動します。クリックで固定、余白で解除"
                 if generator in VIEWERS else "番号は出発点を示します。クリックで固定、余白で解除")
@@ -478,6 +478,14 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 if generator not in ROUTED:
                     fullscreen = (fullscreen.replace("Math.min(sx,1.15)", "Math.min(sx,1.65)")
                                   .replace("Math.min(sy,1.15)", "Math.min(sy,1.6)"))
+                if generator in DRAWN:
+                    for old, new in {
+                        "    const mid=tree?(y+end)/2:y\n": "    const bend=Number(edge.dataset.bend || 0)\n    const mid=tree?y+(end-y)*(bend || .5):y\n",
+                        "    tx=tree?": "    tx=tree?bend?z+14:",
+                        "    ty=tree?": "    ty=tree?bend?end-10:",
+                    }.items():
+                        require(fullscreen.count(old) == 1, "unexpected fullscreen runtime")
+                        fullscreen = fullscreen.replace(old, new)
                 js += fullscreen
                 viewer = asset("scripts/viewer.js" if generator in MULTIPLE else "legacy/viewer-1.9.0.js")
                 if generator in MULTIPLE and generator not in PRINT_RESIZE:

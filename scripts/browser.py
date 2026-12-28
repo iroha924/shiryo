@@ -65,8 +65,9 @@ ARCHITECTURE = dict(
 ICON_FLOW = dict(title="受付の流れ", description="受付から連絡まで。", nodes=["受け取る", "長"*14, "確かめる", "知らせる"],
                  edges=[[0, 1, "番号"], [1, 2, "内容"], [2, 1, "再確認"], [2, 3, "結果"]],
                  icons=["basic:inbox", "basic:search", None, "logo:github-icon"])
-ICON_TREE = dict(title="振り分け", description="窓口から担当へ。", nodes=["窓口", "請求", "長"*14],
-                 edges=[[0, 1, "支払い"], [0, 2, "その他"]], icons=["basic:headset", None, "logo:slack-icon"])
+ICON_TREE = dict(title="振り分け", description="窓口から担当へ。", nodes=["窓口", "請求", "長"*14, "契約", "障害", "開発", "再現"],
+                 edges=[[0, 1, "支払い"], [0, 2, "その他"], [0, 3, "更新"], [0, 4, "動かない"], [4, 5, "不具合"], [4, 6, "確認"]],
+                 icons=["basic:layout-dashboard", None, "logo:slack-icon", None, None, None, None])
 
 
 def dense_architecture():
@@ -2395,7 +2396,8 @@ def check_full_screen(browser, folder):
         third=dict(label="データ", blocks=[{"diagram": dict(id="er-all", er=dense_er())}]),
         fourth=dict(label="日程", blocks=[{"diagram": dict(id="gantt-plan", gantt=GANTT)}]),
         fifth=dict(label="論点", blocks=[{"diagram": dict(id="map-scope", mindmap=MINDMAP)},
-                                       {"diagram": dict(id="map-all", mindmap=dense_mindmap())}])))
+                                       {"diagram": dict(id="map-all", mindmap=dense_mindmap())}]),
+        sixth=dict(label="分岐", blocks=[{"diagram": dict(id="tree-icons", network=ICON_TREE)}])))
     path = folder / "full.html"
     path.write_text(render(doc), encoding="utf8")
     with browser.new_page(offline=True, viewport=dict(width=1920, height=1080)) as page:
@@ -2428,6 +2430,20 @@ def check_full_screen(browser, folder):
         page.mouse.up()
         require(frame.evaluate("el => el.scrollLeft") > 100, "system drag")
         require(viewer.locator('.flow-edge.linked').count() == 2, "system selection after drag")
+        page.goto(path.as_uri() + "#diagrams/item/tree-icons/light")
+        page.reload()
+        viewer.wait_for()
+        page.evaluate("""() => {
+            const edges = [...document.querySelectorAll('.viewer.expanded .flow-edge')].map(edge => {
+                const route = edge.querySelector('.route'), points = []
+                for (let i = 0; i <= route.getTotalLength(); i += 2) points.push(route.getPointAtLength(i))
+                return points
+            })
+            edges.forEach((a, i) => edges.slice(0, i).forEach(b => {
+                const near = a.filter(p => b.some(q => Math.hypot(p.x-q.x, p.y-q.y) < 1.5)).length
+                if (near > 2) throw Error('tree full screen routes ' + i)
+            }))
+        }""")
         page.goto(path.as_uri() + "#diagrams/item/er-all/light")
         page.reload()
         require(viewer.get_attribute("data-diagram") == "er-all", "er full screen")

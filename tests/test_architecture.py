@@ -10,9 +10,10 @@ from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin/scripts"))
 from core import ASSETS
-from render.architecture import ICON, Plan, architecture, check, number_spots
+from render.architecture import ICON, Plan, architecture
 from render.document import render
 from render.icons import search, shelf
+from render.network import network
 from shiryo import load_report
 from test_diagrams import sample
 
@@ -86,6 +87,33 @@ class ArchitectureTests(unittest.TestCase):
         body = architecture(data)
         self.assertIn("非公開サブネット／予約 Web → AWS／予約 Web", body)
 
+        # The nearest group is not enough when it has a namesake as well.
+        data = dict(title="二拠点", description="東から西へ写します。",
+                    groups=[dict(id="east", name="東"), dict(id="west", name="西"), dict(id="east-net", name="VPC", parent="east"),
+                            dict(id="west-net", name="VPC", parent="west")],
+                    services=[dict(id="a", name="DB", group="east-net"), dict(id="b", name="DB", group="west-net"), dict(id="c", name="DB")],
+                    connections=[link("a", "b"), link("b", "c")])
+        body = architecture(data)
+        self.assertIn("東／VPC／DB → 西／VPC／DB", body)
+        self.assertIn("西／VPC／DB → DB<", body)
+
+    def test_wrapped_names_keep_their_space(self):
+        data = shop()
+        data["services"][4]["name"] = "Cloud Run 予約管理"
+        node = re.search(r'aria-label="Cloud Run 予約管理">.*?<text>(.*?)</text>', architecture(data))[1]
+        self.assertEqual(re.sub(r"<[^>]+>", "", node), "Cloud Run 予約管理")
+
+    def test_numbers_stay_apart(self):
+        names = "abcdefg"
+        links = [(a, b) for a, b in zip(names[1:], names[2:]) for _ in range(4)]+[("a", "b")]*2
+        data = dict(title="密", description="番号が集まる構成です。", services=[dict(id=n, name=n.upper()) for n in names],
+                    connections=[link(*pair) for pair in links])
+        spots = [(float(x), float(y)) for x, y in re.findall(r'</path>|/><text x="([\d.]+)" y="([\d.]+)">\d+</text></g>', architecture(data)) if x]
+        self.assertEqual(len(spots), 22)
+        for i, (x, y) in enumerate(spots):
+            for z, w in spots[:i]:
+                self.assertTrue(abs(x-z) > 12 or abs(y-w) > 12, (x, y, z, w))
+
     def test_versions(self):
         with self.assertRaisesRegex(ValueError, "1.11.22"):
             render(report(shop()), "1.11.21")
@@ -135,7 +163,7 @@ class ArchitectureTests(unittest.TestCase):
                 continue
             plan = Plan(groups, services, links)
             with self.subTest(case=case):
-                boxes, zones, _, routes = plan.solve()
+                boxes, zones, _, routes, spots = plan.solve()
                 area = {key: (x+ICON/2-plan.name[key]/24, y, x+ICON/2+plan.name[key]/24, y+tall) for key, (x, y, tall) in boxes.items()}
                 for i, (key, (a, b, c, d)) in enumerate(area.items()):
                     for x, y, z, w in list(area.values())[:i]:
@@ -160,7 +188,9 @@ class ArchitectureTests(unittest.TestCase):
                             self.assertFalse(a < x < c and b+ICON < y < d)
                         for left, top, _ in boxes.values():
                             self.assertFalse(left <= x <= left+ICON and top <= y <= top+ICON)
-                self.assertEqual(len(number_spots(routes)), len(links))
+                self.assertEqual(len(spots), len(links))
+                for i, (x, y) in enumerate(spots):
+                    self.assertTrue(all(abs(x-z) > 1 or abs(y-w) > 1 for z, w in spots[:i]))
 
     def test_width(self):
         """A long chain is stacked instead of shrinking until its names cannot be read."""
@@ -178,7 +208,7 @@ class IconTests(unittest.TestCase):
         self.assertEqual({name: len(items) for name, items in shelves.items()},
                          dict(aws=305, azure=639, gcp=216, logo=2110, basic=2212))
         text = json.dumps(shelves, sort_keys=True, ensure_ascii=False)
-        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), "651cab4a5b9ce2b40d90451bf932e43ca6f88babae79768d3dec2c39f65d605b")
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), "f9488c97f5e4c4efb0b5b7bb8516482ed31e6831fca7550b9f924720bf1d8d5e")
         self.assertNotRegex(text, r"(?i)<script|<foreignObject|\son[a-z]+=")
         self.assertLess(len(raw), 4_000_000)
         with zipfile.ZipFile(ASSETS / "icons/library.zip") as library:
@@ -209,6 +239,28 @@ class IconTests(unittest.TestCase):
         for icons, message in ((["basic:inbox"], "3"), ([None]*3, "no icon"), (["basic:alert-triangle", None, None], "candidates: basic"), ([5, None, None], "icon")):
             with self.subTest(icons=icons), self.assertRaisesRegex(ValueError, message):
                 render(report({**flow, "icons": icons}, "network"))
+
+        for value in (None, 42, True):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "object"):
+                render(report(value, "network"))
+
+    def test_flow_branches(self):
+        """Branches to the same side of a parent run at different heights in the current format."""
+        for size in range(2, 7):
+            flow = dict(title="分岐", description="窓口から分かれます。", nodes=[f"箱{i}" for i in range(size+1)],
+                        edges=[[0, i, "振り分け"] for i in range(1, size+1)], icons=["basic:box"]+[None]*size)
+            taken = []
+            for route in re.findall(r'class="route"[^>]* d="([^"]+)"', network(flow, True, True, True, True)):
+                for y, start, end in re.findall(r"Q[\d.]+ ([\d.]+) ([\d.]+) \1H([\d.]+)", route):
+                    low, high = sorted((float(start), float(end)))
+                    self.assertFalse(any(y == level and low < b and a < high for level, a, b in taken), size)
+                    taken.append((y, low, high))
+
+    def test_line_icons_hold_shapes_only(self):
+        # Page styles for boxes would reach a rect, and a style element would reach the whole page.
+        for body in shelf("basic").values():
+            self.assertLessEqual({part.tag for part in list(ElementTree.fromstring(f"<g>{body}</g>").iter())[1:]},
+                                 {"path", "circle", "ellipse", "line", "polyline", "polygon"})
 
 
 if __name__ == "__main__":
