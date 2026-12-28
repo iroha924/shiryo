@@ -4,7 +4,7 @@
 
 ## 次に着手する作業
 
-開発基盤 D01〜D04 の検証は完了。D05 は macOS と Windows の CI で成功。[S02 の両 OS の CI](https://github.com/iroha924/shiryo/actions/runs/52197961669) も成功。[S03 の数式表示](https://github.com/iroha924/shiryo/actions/runs/52199535269) と、G02・S02 の表示修正を実装。[C01-1 のレーダーチャート](https://github.com/iroha924/shiryo/actions/runs/52231928149) は両 OS の CI で成功。C01-2 の箱ひげ図を実装。次は C01-3 のヒストグラム。
+開発基盤 D01〜D04 の検証は完了。D05 は macOS と Windows の CI で成功。[S02 の両 OS の CI](https://github.com/iroha924/shiryo/actions/runs/52197961669) も成功。[S03 の数式表示](https://github.com/iroha924/shiryo/actions/runs/52199535269) と、G02・S02 の表示修正を実装。[C01-1 のレーダーチャート](https://github.com/iroha924/shiryo/actions/runs/52231928149) は両 OS の CI で成功。[C01-2 の箱ひげ図](https://github.com/iroha924/shiryo/actions/runs/52233477796) も両 OS の CI で成功。次は C01-3 のヒストグラム。
 
 ## 開発環境と配布
 
