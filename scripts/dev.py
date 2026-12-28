@@ -109,6 +109,19 @@ def doctor():
     skills()
 
 
+def evaluate(case, runs, limit, output):
+    """Ask Claude Code to use the plugin for real. This spends usage, so it is never part of check."""
+    claude = shutil.which("claude")
+    require(claude, "claude is required")
+    command = [claude, "plugin", "eval", str(ROOT), "--case", case, "--runs", str(runs), "--concurrency", "3",
+               "--ablation", "none", "--max-cost-usd", str(limit), "--scaffold", "--trust-plugin",
+               # Without this the report is uploaded to claude.ai.
+               "--no-publish", "--allow-tools", "Bash", "Write", "Edit"]
+    if output:
+        command += ["--keep-temp", "--output-dir", str(output)]
+    return subprocess.run(command, cwd=ROOT).returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -120,6 +133,11 @@ def main():
     mode = release.add_mutually_exclusive_group()
     mode.add_argument("--verify", action="store_true", help="require the expected version on a clean branch")
     mode.add_argument("--write", action="store_true", help="change only the two manifests")
+    trial = commands.add_parser("eval", help="run the behaviour cases with Claude Code; spends usage")
+    trial.add_argument("case", nargs="?", default="*")
+    trial.add_argument("--runs", type=int, default=1)
+    trial.add_argument("--limit", type=float, default=10, help="cost ceiling in USD")
+    trial.add_argument("--output", type=Path, help="keep the report and the created files")
     tests = commands.add_parser("check")
     tests.add_argument("--committed", action="store_true", help="verify a clean clone of HEAD")
     tests.add_argument("--local", action="store_true", help="also require both private historical fixtures")
@@ -136,6 +154,8 @@ def main():
         inventory(ROOT, git("ls-files", "-z").rstrip("\0").split("\0"))
         skills()
         print("Tracked files and maintainer skills verified")
+    elif args.action == "eval":
+        sys.exit(evaluate(args.case, args.runs, args.limit, args.output))
     else:
         os.environ["PYTHONUTF8"] = "1"
         suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"))

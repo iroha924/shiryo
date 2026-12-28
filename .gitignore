@@ -10,3 +10,6 @@ __pycache__/
 /.venv/
 /node_modules/
 /.codex/
+
+# 動作の評価の結果
+/evals/results/

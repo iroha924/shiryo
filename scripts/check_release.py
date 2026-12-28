@@ -27,7 +27,7 @@ def files(root):
     yield "plugin/README.md"
     plugin = root / "plugin"
     for pattern in ("scripts/**/*.py", "skills/*/SKILL.md", "skills/*/agents/openai.yaml",
-                    "skills/*/references/*.md", "assets/scripts/**/*.js", "assets/styles/*.css",
+                    "skills/*/references/*.md", "agents/*.md", "assets/scripts/**/*.js", "assets/styles/*.css",
                     "assets/legacy/*.js", "assets/themes/*.css", "assets/templates/*.html", "assets/templates/*.svg"):
         for path in plugin.glob(pattern):
             if path.is_file() and not any(p.startswith(".") for p in path.relative_to(plugin).parts):
@@ -52,7 +52,8 @@ def development(root):
         yield f"examples/{name}.json"
     for name in ("cases", "er", "flow", "gantt", "line", "mindmap", "sankey", "sequence", "system"):
         yield f"docs/images/{name}.png"
-    for pattern in ("tests/test_*.py", "scripts/*.py"):
+    for pattern in ("tests/test_*.py", "scripts/*.py", "evals/*/prompt.md", "evals/*/case.yaml", "evals/*/prepare.sh",
+                    "evals/*/graders/*.md"):
         for path in root.glob(pattern):
             yield path.relative_to(root).as_posix()
 

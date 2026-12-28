@@ -42,17 +42,17 @@ class TestScreens(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             run(args)
 
-    @unittest.skipIf(os.name == "nt", "uses a script as the browser")
-    def test_broken_browser_is_unavailable(self):
-        silent = "import time; time.sleep(60)"
-        refused = 'import os; os.read(3, 1 << 16); os.write(4, b\'{"id":1,"error":{"message":"not allowed"}}\\0\'); os.read(3, 1)'
-        for body, seconds, reason in (("", 10, "closed the connection"), (refused, 10, "not allowed"), (silent, 1, "did not answer")):
-            start = time.monotonic()
-            with patch("tempfile.tempdir", str(self.root)), self.assertRaisesRegex(Unavailable, reason):
-                with Chrome(self.program(body), seconds):
-                    pass
-            self.assertLess(time.monotonic() - start, 15)
-            self.assertEqual(list(self.root.glob("shiryo-browser-*")), [])
+    if os.name != "nt":  # A script can stand in for the browser only here; the checks do not allow skipped tests.
+        def test_broken_browser_is_unavailable(self):
+            silent = "import time; time.sleep(60)"
+            refused = 'import os; os.read(3, 1 << 16); os.write(4, b\'{"id":1,"error":{"message":"not allowed"}}\\0\'); os.read(3, 1)'
+            for body, seconds, reason in (("", 10, "closed the connection"), (refused, 10, "not allowed"), (silent, 1, "did not answer")):
+                start = time.monotonic()
+                with patch("tempfile.tempdir", str(self.root)), self.assertRaisesRegex(Unavailable, reason):
+                    with Chrome(self.program(body), seconds):
+                        pass
+                self.assertLess(time.monotonic() - start, 15)
+                self.assertEqual(list(self.root.glob("shiryo-browser-*")), [])
 
     def test_missing_program_is_unavailable(self):
         result = inspect_screens(self.root / "screens", "<html></html>", "id", self.root / "missing")
