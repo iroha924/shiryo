@@ -1,0 +1,39 @@
+#present-open{float:right;position:sticky;top:9px;z-index:4;width:40px;height:40px;margin:0 0 0 8px;display:grid;place-items:center;border-radius:50%;background:var(--surface,#fff);border:1px solid var(--line);color:var(--rust)}
+#present-open:hover{border-color:currentColor;box-shadow:0 2px 8px #100a051a}
+#report #find-open{margin-left:8px}
+#report #tabs{margin-right:148px}
+#report:has(.viewer.expanded) #present-open,#present-bar[hidden]{display:none}
+:is(#present-open,#present-box,#present-bar) svg{width:20px;height:20px;flex:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#present-box,#present-bar{color:var(--ink);background:var(--surface,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 48px #20130624}
+#present-box{width:min(520px,88vw);max-height:84vh;padding:26px 30px;overflow:auto}
+#present-box::backdrop{background:rgb(25 20 15 / 32%)}
+#present-box h2{margin:0 0 4px}
+#present-box p{margin:0}
+#present-box ol{margin:16px 0;padding:0;list-style:none;border:1px solid var(--line);border-radius:10px}
+#present-box li{display:flex;align-items:center;gap:2px;margin:0;padding:4px 8px 4px 14px}
+#present-box li::before{display:none}
+#present-box li+li{border-top:1px solid var(--line)}
+#present-box label{display:flex;flex:1;align-items:center;gap:12px;min-width:0;padding:6px 0;cursor:pointer;overflow-wrap:anywhere}
+#present-box input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--green)}
+#present-box li button{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;color:var(--muted)}
+#present-box li button:disabled{opacity:.25;cursor:default}
+#present-box .present-note{color:var(--muted);font-size:.85rem;line-height:1.7}
+.present-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.present-actions button{padding:8px 22px;border:1px solid var(--line);border-radius:10px}
+.present-actions .present-start{border-color:var(--rust);background:var(--rust);color:var(--surface,#fff)}
+.present-actions .present-start:disabled{opacity:.4;cursor:default}
+:is(#present-box li button,.present-cancel,#present-bar button):hover:not(:disabled,[aria-disabled=true]){background:var(--raised,#f8f4ef)}
+#present-bar{position:fixed;right:24px;bottom:18px;z-index:8;display:flex;align-items:center;gap:4px;padding:5px;border-radius:12px;font-size:14px}
+#present-bar span{padding:0 6px;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+#present-bar button{display:grid;place-items:center;width:36px;height:34px;border-radius:8px}
+#present-bar button[aria-disabled=true]{opacity:.25;cursor:default}
+@media screen{
+ .presenting{font-size:clamp(17px,1.25vw,24px);scroll-padding-top:16px!important}
+ .presenting body{font-size:1rem}
+ .presenting #report{max-width:min(1720px,94vw);margin:26px auto 84px;padding:0 24px}
+ .presenting :is(#report>h1,.meta,#tabs,#mode,#find-open,#present-open,.compare,.pin-hint,.case-tools,.st-tools,.st-options,.viewer-tools .tools){display:none!important}
+ .presenting [role=tabpanel]{min-height:0}
+ .presenting :is(.st-copy,.st-expand,.st-help){display:none!important}
+ .presenting .sheet input[type=checkbox]{visibility:hidden}
+}
+@media print{#present-open,#present-bar,#present-box[open]{display:none!important}}

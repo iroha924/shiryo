@@ -21,8 +21,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.18"
-CHANGES = (GENERATOR,)
+GENERATOR = "1.11.19"
+PRESENT = (GENERATOR,)
+CHANGES = ("1.11.18",) + PRESENT
 REVIEWED = ("1.11.17",) + CHANGES
 RESUME = ("1.11.16",) + REVIEWED
 WITHHELD = ("1.11.15",) + RESUME
@@ -509,6 +510,15 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     old = "event.target.closest('.viewer-tools,.changes li')"
                     require(js.count(old) == 1, "unexpected report runtime")
                     js = js.replace(old, "event.target.closest('.viewer-tools,.changes li,.mind .flow-node')")
+                if generator in PRESENT:
+                    # A presented diagram fills the window like one in full screen.
+                    for old, new in {
+                        "const available=": "const presenting=document.documentElement.classList.contains('presenting')\n   const available=presenting?innerHeight-118:",
+                        "const full=viewer.classList.contains('expanded')\n": "const full=presenting || viewer.classList.contains('expanded')\n",
+                    }.items():
+                        require(viewer.count(old) == 1, "unexpected viewer runtime")
+                        viewer = viewer.replace(old, new)
+                    extra += asset("styles/fullscreen.css").replace(" .viewer.expanded{padding:clamp(16px,1.2vw,32px);justify-content:flex-start}\n", "").replace(".viewer.expanded", ".presenting .viewer")
                 js += viewer
                 if routed - {"mindmap"}:
                     runtime = asset("scripts/routes.js")
@@ -559,7 +569,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             js += "\n" + runtime
             previous += "".join(cell for data in tables for row in data["rows"][25:] for cell in row)
     if generator in SEARCH:
-        metadata = metadata.replace("</button>", "</button>" + asset("templates/search.html"), 1)
+        metadata = metadata.replace("</button>", "</button>" + asset("templates/search.html") + (asset("templates/present.html") if generator in PRESENT else ""), 1)
         extra += asset("styles/search.css")
         search = asset("scripts/search.js")
         if "confusion" in chart_kinds:
@@ -688,6 +698,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             search = search.replace("const range=rangeFor(node,hit)",
                                     "const range=hit.formula ? null : rangeFor(node,hit)")
         js += "\n" + search
+        if generator in PRESENT:
+            extra += asset("styles/present.css")
+            js += "\n" + asset("scripts/present.js")
     if generator in FONT_VERSIONS:
         theme_attr += f' data-font="{name}"'
         js = js.replace("⌘C", "Cmd+C")

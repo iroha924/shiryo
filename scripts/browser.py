@@ -1750,6 +1750,152 @@ def check_one_sided(browser, folder):
     print("one-sided ok")
 
 
+def check_present(browser, folder):
+    """Only the chosen chapters appear, in their order, and ending returns to the place that was left."""
+    from render.document import asset
+    doc = json.loads(asset("examples/example.json"))
+    doc["summary"]["cards"] = [["長い章", "見る", "long"], ["明細", "見る", "table"]]
+    table = dict(title="明細", columns=["ID", *(f"列{i}" for i in range(12))], rows=[[str(i), *["とても長い値" * 3] * 12] for i in range(60)])
+    rows = [dict(id=f"{name}-{i}", area=name, question=f"{name} {i}", results=[dict(verdict="correct" if i < right else "wrong") for right in good])
+            for name, size, *good in doc["evaluation"]["rows"] for i in range(size)]
+    doc["pages"] = dict(long=dict(label="長い章", blocks=[{"text": "長い。" * 3000}]), table=dict(label="明細", blocks=[{"table": table}]),
+                        cases=dict(label="質問", blocks=[{"cases": dict(rows=rows)}]))
+    path = folder / "present.html"
+    path.write_text(render(doc), encoding="utf8")
+    for full in (True, False):
+        with browser.new_context(offline=True, viewport=dict(width=1280, height=720)) as context:
+            context.set_default_timeout(8000)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            if not full:
+                page.add_init_script("Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('refused'))")
+            page.goto(path.as_uri())
+            chapter = lambda: page.locator("[role=tab][aria-selected=true]").get_attribute("data-section")
+            place = lambda: page.locator("#present-bar span").inner_text()
+            running = lambda: page.locator("html.presenting").count() == 1
+            y = lambda: round(page.evaluate("scrollY"))
+
+            def press(target):
+                # Locator.click scrolls to a sticky button by itself, which a reader's mouse never does.
+                box = page.locator(target).bounding_box()
+                page.mouse.click(box["x"] + 20, box["y"] + 20)
+
+            tab = lambda name: press(f"[role=tab][data-section={name}]")
+            launch = lambda: press("#present-open")
+
+            def choose(*names):
+                """Pick chapters by name and bring them into this order."""
+                launch()
+                box = page.locator("#present-box")
+                for item in box.locator("li").all():
+                    item.locator("input").set_checked(item.inner_text().strip() in names)
+                for n, name in enumerate(names):
+                    up = box.get_by_role("button", name=f"{name}を上へ", exact=True)
+                    while [text.strip() for text in box.locator("li").all_inner_texts()].index(name) > n:
+                        up.click()
+                box.get_by_role("button", name="始める").click()
+                page.wait_for_function("full => !!document.fullscreenElement === full", arg=full)
+
+            # Start in the middle of a chapter with a remembered place in another one.
+            tab("long")
+            page.evaluate("scrollTo(0, 1500)")
+            tab("discussion")
+            page.evaluate("scrollTo(0, 260)")
+            left, url = y(), page.url
+            for leave in (lambda: page.locator(".present-cancel").click(), lambda: page.keyboard.press("Escape")):
+                launch()
+                leave()
+                require(not page.locator("#present-box").is_visible() and y() == left and not running(), f"cancel moves the page to {y()}")
+            choose("考察", "要約", "明細")
+            require(running() and chapter() == "discussion" and place() == "1 / 3　考察" and y() == 0, f"first chapter {place()}")
+            for part in ("#tabs", "#mode", "#find-open", "#present-open", "h1"):
+                require(not page.locator(part).first.is_visible(), f"{part} stays visible")
+            seen = [chapter()]
+            page.keyboard.press("ArrowLeft")
+            require(chapter() == "discussion", "before the first chapter")
+            for _ in range(4):
+                page.keyboard.press("ArrowRight")
+                seen.append(chapter())
+            require(seen == ["discussion", "summary", "table", "table", "table"], f"order {seen}")
+            require(not page.locator(".st-tools").is_visible() and page.locator(".st-footer").is_visible(), "table controls")
+            # A wide table keeps its own arrow keys; the buttons still move on.
+            page.locator(".st-viewport").focus()
+            page.keyboard.press("ArrowLeft")
+            require(chapter() == "table", "arrow keys inside a wide table")
+            page.locator(".st-footer select").first.focus()
+            page.keyboard.press("ArrowLeft")
+            require(chapter() == "table", "arrow keys inside a select")
+            page.get_by_role("button", name="前の章").click()
+            require(chapter() == "summary", "previous button")
+            # Links and counts never lead to a chapter that was left out.
+            page.locator('.jump[href="#long"]').click()
+            page.locator(".stats .drill").nth(1).click()
+            page.locator(".stats .drill").nth(1).press("Enter")
+            page.keyboard.press("ControlOrMeta+k")
+            require(chapter() == "summary" and not page.locator("#find-box").is_visible(), f"left-out chapter {chapter()}")
+            page.locator('.jump[href="#table"]').click()
+            require(chapter() == "table" and place().startswith("3 / 3"), "chosen link")
+            for width, height in ((1920, 1080), (900, 600)):
+                if full:
+                    break
+                page.set_viewport_size(dict(width=width, height=height))
+                bar = page.locator("#present-bar").bounding_box()
+                require(bar["x"] >= 0 and bar["x"] + bar["width"] <= width and bar["y"] + bar["height"] <= height, f"bar at {width} {bar}")
+                page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+                foot = page.locator(".st-footer").bounding_box()
+                require(foot["y"] + foot["height"] <= bar["y"], f"bar covers the table at {width}")
+                require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"overflow at {width}")
+            page.set_viewport_size(dict(width=1280, height=720))
+            page.locator("#present-bar button").last.click() if full else page.keyboard.press("Escape")
+            page.wait_for_function("!document.fullscreenElement && !document.documentElement.classList.contains('presenting')")
+            page.wait_for_function("y => Math.abs(scrollY - y) < 2", arg=left)
+            require(chapter() == "discussion" and page.url == url and page.locator("#tabs").is_visible(), "return after presenting")
+            tab("long")
+            require(y() == 1500, f"reading place in another chapter {y()}")
+            # The choice is remembered, a mark reaches a chosen list, and the way back stays in step.
+            launch()
+            names = [text.strip() for text in page.locator("#present-box li:has(input:checked)").all_inner_texts()]
+            require(names == ["考察", "要約", "明細"], f"remembered {names}")
+            for item in page.locator("#present-box input").all():
+                item.set_checked(False)
+            require(page.locator(".present-start").is_disabled(), "nothing chosen")
+            page.locator(".present-cancel").click()
+            choose("要約", "質問", "長い章", "処理図")
+            page.locator(".stats .drill").nth(1).click()
+            require(chapter() == "cases" and place().startswith("2 / 4") and page.locator(".case:not([hidden])").count() == 16, "mark while presenting")
+            page.locator(".case-origin button").click()
+            require(chapter() == "summary" and place().startswith("1 / 4"), "way back while presenting")
+            page.locator("#present-bar button").nth(2 - 1).click()
+            page.keyboard.press("ArrowRight")
+            require(chapter() == "long", f"long chapter {chapter()}")
+            page.keyboard.press("PageDown")
+            page.wait_for_function("scrollY > 100")
+            require(chapter() == "long", "page key reads on")
+            page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+            page.keyboard.press("PageDown")
+            require(chapter() == "diagrams" and y() == 0, "page key at the end")
+            page.locator(".viewer-tools [role=group] button").nth(1).click()
+            play = page.locator(".player button[aria-label=再生]")
+            play.click()
+            require(page.locator(".player button[aria-label=一時停止]").count() == 1, "player runs")
+            page.keyboard.press("ArrowLeft")
+            page.wait_for_timeout(100)
+            require(chapter() == "long" and page.locator(".player button[aria-label=再生]").count() == 1, "player stops with its chapter")
+            page.keyboard.press("ArrowRight")
+            page.locator(".viewer-tools [role=group] button").nth(0).click()
+            large = page.locator(".flow").first.bounding_box()["width"]
+            page.emulate_media(media="print")
+            require(not page.locator("#present-bar").is_visible() and page.locator("h1").is_visible(), "print while presenting")
+            page.emulate_media(media="screen")
+            page.keyboard.press("Escape")
+            page.wait_for_function("!document.fullscreenElement && !document.documentElement.classList.contains('presenting')")
+            tab("diagrams")
+            require(large > page.locator(".flow").first.bounding_box()["width"] * 1.1, "diagram uses the window")
+            require(not errors, f"present {errors}")
+    print("present ok")
+
+
 def check_map_names(browser, folder):
     """A separator inside a name does not turn siblings into parent and child."""
     root = dict(name="根", children=[dict(name="A", children=[dict(name="B")]), dict(name="A / B"), dict(name="A / B / C")])
@@ -2181,5 +2327,6 @@ def verify_browser():
             check_map_names(browser, Path(tmp))
             check_changes(browser, Path(tmp))
             check_one_sided(browser, Path(tmp))
+            check_present(browser, Path(tmp))
         finally:
             browser.close()

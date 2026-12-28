@@ -1,0 +1,16 @@
+<button id="present-open" type="button" aria-haspopup="dialog" aria-label="プレゼン" title="プレゼンを始める">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M5 4v11h14V4M12 15v3m-4 3 4-3 4 3"/><path d="m10.5 7 3.5 2.5-3.5 2.5Z"/></svg>
+</button>
+<dialog id="present-box" aria-labelledby="present-name">
+ <h2 id="present-name">プレゼン</h2>
+ <p>見せる章と順番を選びます。</p>
+ <ol></ol>
+ <p class="present-note">選ばなかった章も、このファイルの中には残ります。相手に渡せない内容があるときは、その章を除いた資料を作ってください。</p>
+ <div class="present-actions"><button type="button" class="present-cancel">やめる</button><button type="button" class="present-start">始める</button></div>
+</dialog>
+<div id="present-bar" role="group" aria-label="プレゼンの操作" hidden>
+ <button type="button" aria-label="前の章" title="前の章 (←)"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+ <span role="status"></span>
+ <button type="button" aria-label="次の章" title="次の章 (→)"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+ <button type="button" aria-label="プレゼンを終わる" title="プレゼンを終わる (Esc)"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+</div>

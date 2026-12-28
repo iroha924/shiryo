@@ -1,0 +1,134 @@
+// Shows chosen chapters one after another without the controls that only a reader needs.
+;(()=>{
+ const root=document.documentElement
+ const launch=document.getElementById('present-open'), box=document.getElementById('present-box'), bar=document.getElementById('present-bar')
+ const list=box.querySelector('ol'), start=box.querySelector('.present-start')
+ const [prev,next,leave]=bar.querySelectorAll('button'), place=bar.querySelector('span')
+ const name=i=>tabs[i].querySelector('span').textContent
+ // Remembered while the report stays open.
+ const order=tabs.map((tab,i)=>({i,on:true}))
+ let show, step=0, saved
+ function draw(focus){
+  list.replaceChildren(...order.map((item,n)=>{
+   const row=document.createElement('li'), label=document.createElement('label'), check=document.createElement('input')
+   check.type='checkbox'
+   check.checked=item.on
+   check.onchange=()=>{item.on=check.checked;ready()}
+   label.append(check,name(item.i))
+   row.append(label)
+   for(const [word,move,path] of [['上へ',-1,'m6 15 6-6 6 6'],['下へ',1,'m6 9 6 6 6-6']]){
+    const button=document.createElement('button')
+    button.type='button'
+    button.title=word
+    button.setAttribute('aria-label',name(item.i)+'を'+word)
+    button.innerHTML='<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>'
+    button.disabled=!order[n+move]
+    button.onclick=()=>{
+     order.splice(n+move,0,...order.splice(n,1))
+     draw([n+move,move<0?0:1])
+    }
+    row.append(button)
+   }
+   return row
+  }))
+  if(focus){
+   const buttons=[...list.children[focus[0]].querySelectorAll('button')]
+   ;(buttons[focus[1]].disabled?buttons[1-focus[1]]:buttons[focus[1]]).focus()
+  }
+  ready()
+ }
+ const ready=()=>start.disabled=!order.some(item=>item.on)
+ function mark(){
+  place.textContent=(step+1)+' / '+show.length+'　'+name(show[step])
+  // A disabled button would swallow the arrow keys while it holds the focus.
+  prev.setAttribute('aria-disabled',String(step===0))
+  next.setAttribute('aria-disabled',String(step===show.length-1))
+ }
+ function go(n){
+  if(n<0 || n>=show.length)return
+  step=n
+  selectTab(show[n],false)
+  window.scrollTo(0,0)
+  mark()
+ }
+ function begin(){
+  box.close()
+  report.dispatchEvent(new Event('shiryo-print'))
+  show=order.filter(item=>item.on).map(item=>item.i)
+  saved={tab:tabs.findIndex(tab=>tab.getAttribute('aria-selected')==='true'),x:scrollX,y:scrollY,hash:location.hash,
+   places:typeof places==='undefined'?null:new Map(places),full:false}
+  root.classList.add('presenting')
+  bar.hidden=false
+  go(0)
+  next.focus({preventScroll:true})
+  // Some viewers refuse full screen; the presentation then fills the window.
+  if(!document.fullscreenElement)root.requestFullscreen?.().then(()=>{if(saved)saved.full=true;else document.exitFullscreen()},()=>{})
+ }
+ function end(){
+  if(!saved)return
+  const {tab,x,y,hash,places:kept,full}=saved
+  saved=show=null
+  root.classList.remove('presenting')
+  bar.hidden=true
+  selectTab(tab,false)
+  if(kept){
+   places.clear()
+   for(const [key,value] of kept)places.set(key,value)
+  }
+  history.replaceState(null,'',hash || location.pathname+location.search)
+  const back=()=>window.scrollTo(x,y)
+  back()
+  launch.focus({preventScroll:true})
+  if(full && document.fullscreenElement)document.exitFullscreen().then(()=>requestAnimationFrame(back),()=>{})
+ }
+ launch.onclick=()=>{draw();box.showModal()}
+ box.querySelector('.present-cancel').onclick=()=>box.close()
+ box.onclick=event=>{if(event.target===box)box.close()}
+ start.onclick=begin
+ prev.onclick=()=>go(step-1)
+ next.onclick=()=>go(step+1)
+ leave.onclick=end
+ document.addEventListener('fullscreenchange',()=>{if(saved?.full && !document.fullscreenElement)end()})
+ // Following a chart mark or its way back moves between chapters as well.
+ report.addEventListener('chapter',()=>{
+  if(!saved)return
+  const now=show.indexOf(tabs.findIndex(tab=>tab.getAttribute('aria-selected')==='true'))
+  if(now>=0){step=now;mark()}
+ })
+ function target(element){
+  const jump=element.closest?.('.jump')
+  if(jump)return sections.indexOf(jump.hash.slice(1))
+  if(element.closest?.('[data-drill]'))return Number(document.querySelector('.cases').closest('[role=tabpanel]').id.slice(4))
+ }
+ function follow(event){
+  if(!saved)return
+  const chapter=target(event.target)
+  if(chapter===undefined || event.type==='keydown' && !['Enter',' '].includes(event.key))return
+  const n=show.indexOf(chapter), jump=event.target.closest('.jump')
+  if(n>=0 && !jump)return
+  // A chapter that was not chosen stays out of sight.
+  event.preventDefault()
+  event.stopPropagation()
+  if(n>=0)go(n)
+ }
+ addEventListener('click',follow,true)
+ // Whether the focused part uses the left and right keys itself.
+ function busy(element){
+  if(element.closest('input,select,textarea,.mind'))return true
+  for(let p=element;p && p!==document.body;p=p.parentElement){
+   if(p.scrollWidth>p.clientWidth+1 && /auto|scroll/.test(getComputedStyle(p).overflowX))return true
+  }
+  return false
+ }
+ addEventListener('keydown',event=>{
+  if(!saved || event.isComposing || document.querySelector('dialog[open]'))return
+  if((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k'){event.preventDefault();event.stopPropagation();return}
+  if(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)return
+  if(event.key==='Escape'){event.preventDefault();end();return}
+  const bottom=scrollY+innerHeight>=root.scrollHeight-2
+  // Remote controls send the page keys: read a long chapter to its end first.
+  const move={ArrowLeft:-1,ArrowRight:1,PageUp:scrollY<=0?-1:0,PageDown:bottom?1:0}[event.key]
+  if(move && !busy(event.target)){event.preventDefault();event.stopPropagation();go(step+move);return}
+  follow(event)
+ },true)
+})()
