@@ -1,7 +1,7 @@
 ## 資料ごとの構成
 
 - 読者の行動に合わせて章名と順番を決める。評価以外の例は [汎用資料の入力例](../../../assets/examples/general.json)。pages はIDをキーに label（24字以内）と blocks を持つ。予約IDは summary、graphs、diagrams、discussion、changes。既存タブ名は labels で変更。order は変更点を除く表示対象の全IDを一度ずつ並べる。要約は必須だが名前も位置も変えられる。
-- blocks は1件につき heading、text、note の文字列、code（文字列または下記のオブジェクト）、list の文字列配列、table（title、columns、rows はセルが文字列）、chart、diagram、source のいずれか1つ。文字列はそのまま表示し、HTMLや計算式として実行しない。chart は[汎用グラフ](charts.md)を参照。
+- blocks は1件につき heading、text、note の文字列、code（文字列または下記のオブジェクト）、list の文字列配列、table（title、columns、rows はセルが文字列）、chart、diagram、math、paragraph、source のいずれか1つ。文字列はそのまま表示し、HTMLや計算式として実行しない。chart は[汎用グラフ](charts.md)を参照。
 - 根拠は主張のすぐ後ろに source（label、url）を置き、実際に確認したHTTPS URLだけを使う。外部リンクはクリック時に開く。社内資料の共有範囲を確認し、非公開URLや認証情報を入れない。
 
 ## 見せ方を選ぶ
@@ -16,6 +16,23 @@
 
 - `text` が原文。任意の `language` に `python`、`py`、`json` を指定すると、キーワード、文字列、数値、Python のコメントを色分けする。Markdown のコードフェンスの先頭の言語名も取り込む。未指定や未対応の言語は原文をそのまま表示する。
 - `highlight`（! 注目）、`added`（+ 追加）、`removed`（- 削除）には1から始まる行番号を配列で指定する。空行も数え、末尾の改行だけで次の行は増えない。各行の指定は1回まで。記号や行番号は表示時に付く。コピーと全文検索の対象は削除行を含む原文全体。
+
+### 数式
+
+独立した式は math、文中の式は paragraph の中に置く。JSON のバックスラッシュは2つ重ねる。
+
+~~~json
+[
+  {"paragraph":["正答率は ", {"math":"\\frac{17}{23}"}, " です。"]},
+  {"math":"x_i^2 + \\sqrt{y} = \\alpha"},
+  {"math":"\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}"}
+]
+~~~
+
+- 式は1〜4,096文字。paragraph は文字列と math の組を合計1〜100要素で指定する。本文やコードに書いたドル記号はそのまま表示する。
+- 半角英字、整数、小数、演算記号 `+-*/=(),.[]<>|:`、波括弧によるグループ、上下添字、\frac、\sqrt、matrix、pmatrix を使える。複数文字の添字は波括弧で囲む。入れ子は24段、行列は12行12列まで。行列は各行の列数をそろえる。
+- 記号は \alpha、\beta、\gamma、\delta、\theta、\lambda、\mu、\pi、\sigma、\phi、\omega、\Delta、\times、\cdot、\div、\pm、\le、\ge、\ne、\approx、\infty、\sum、\int、\to に対応する。
+- 数式はブラウザの数式書体で表示する。全文検索には LaTeX の原文を使う。長い式は横にスクロールできる。未対応の命令や構文、印刷幅を超える式は警告と原文を表示する。指定書体にない文字は原文の警告に符号位置を最大8件添える。
 
 ### 移動と数値の確認
 

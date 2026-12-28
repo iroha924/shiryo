@@ -188,6 +188,19 @@ def read(path):
 
 
 def comparison_text(original, changes):
+    # Formula sources use fallback fonts in both the report and the comparison.
+    def body_block(block):
+        if "math" in block:
+            return {"math": ""}
+        if "paragraph" in block:
+            return {"paragraph": [part for part in block["paragraph"] if isinstance(part, str)]}
+        return block
+
+    if "pages" in original:
+        pages = {key: dict(page, blocks=[body_block(b) for b in page["blocks"]])
+                 for key, page in original["pages"].items()}
+        original = dict(original, pages=pages)
+
     values = []
     for _, path in changes:
         item = original

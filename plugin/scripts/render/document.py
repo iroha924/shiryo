@@ -4,7 +4,7 @@ import json
 import re
 from html import escape
 
-from core.fonts import face_css, check_content
+from core.fonts import face_css, check_content, coverage
 from render.presentation import choose_icon, link_summary, typeset
 from render.network import network
 from render.sections import panels, page_icon, check_options, keys, page_html, revision_html
@@ -13,8 +13,9 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.0"
-CODE = (GENERATOR,)
+GENERATOR = "1.11.1"
+FORMULAS = (GENERATOR,)
+CODE = ("1.11.0",) + FORMULAS
 RESIZABLE = ("1.10.1",) + CODE
 SEARCH = ("1.10.0",) + RESIZABLE
 IMAGES = ("1.9.5",) + SEARCH
@@ -227,13 +228,18 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         validate_diagram(data)
         return diagrams(data, generator, identifier)
 
+    has_math = generator in FORMULAS and any(
+        isinstance(block, dict) and ("math" in block or "paragraph" in block)
+        for page in doc.get("pages", {}).values() for block in page["blocks"]
+    )
+    math_chars = coverage(name, bundle) if has_math else None
     extra = ""
     if extended or modern:
         extra = asset("styles/sections.css")
         for index, (key, page) in enumerate(doc.get("pages", {}).items()):
             body = page_html(page, modern, destinations - {key} if interactive else None, generator in FONT_VERSIONS,
                              generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES,
-                             generator in IMAGES, generator in CODE)
+                             generator in IMAGES, generator in CODE, math_chars)
             icon = page_icon(page) if modern else (3, 4, 11, 0)[index % 4]
             pages.append((key, page["label"], icon, body))
         if generator in CODE and any(
@@ -285,6 +291,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 compare = compare.replace("old.theme ??=", DEFAULT_FONT_JS + "old.theme ??=")
             if generator in IMAGES:
                 compare = compare.replace("    const read = doc=>", asset("scripts/image-compare.js") + "\n    const read = doc=>")
+            if generator in FORMULAS:
+                extra += ".compare-body dd{font-family:inherit;overflow-wrap:anywhere}"
             js += compare
     if generator in ("1.4.1",) + DIAGRAMS:
         extra += asset("styles/refinements.css")
@@ -350,7 +358,16 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     if generator in SEARCH:
         metadata = metadata.replace("</button>", "</button>" + asset("templates/search.html"), 1)
         extra += asset("styles/search.css")
-        js += "\n" + asset("scripts/search.js")
+        search = asset("scripts/search.js")
+        if has_math:
+            extra += asset("styles/formulas.css")
+            js += "\n" + asset("scripts/formulas.js")
+            marker = "    if(el.closest('.sheet')"
+            require(search.count(marker) == 1, "unexpected search runtime")
+            search = search.replace(marker, asset("scripts/formula-search.js") + "\n" + marker)
+            search = search.replace("const range=rangeFor(node,hit)",
+                                    "const range=hit.formula ? null : rangeFor(node,hit)")
+        js += "\n" + search
     if generator in FONT_VERSIONS:
         theme_attr += f' data-font="{name}"'
         js = js.replace("⌘C", "Cmd+C")

@@ -122,11 +122,19 @@ class Visible(HTMLParser):
     def __init__(self):
         super().__init__()
         self.chars = set()
+        self.in_formula = False
 
     def handle_data(self, data):
-        self.chars.update(data)
+        if not self.in_formula:
+            self.chars.update(data)
+
+    def handle_endtag(self, tag):
+        if tag == "shiryo-formula":
+            self.in_formula = False
 
     def handle_starttag(self, tag, attrs):
+        if tag == "shiryo-formula":
+            self.in_formula = True
         for key, value in attrs:
             if key in ("data-tip", "data-value", "title"):
                 self.chars.update(value)

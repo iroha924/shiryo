@@ -22,6 +22,15 @@ def samples(folder):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
         if key == "preview-g01":
+            long_formula = "x+" * 240 + "z"
+            doc["pages"]["equations"] = {"label": "数式", "blocks": [
+                {"paragraph": ["正答率は ", {"math": r"\frac{17}{23}"}, " です。"]},
+                {"math": r"x_i^2 + \sqrt{y} = \alpha"},
+                {"math": r"\begin{pmatrix}1&2\\3&4\end{pmatrix}"},
+                {"math": r"\href{https://example.invalid}{<img src=x>}"},
+                {"paragraph": ["合計 ", {"math": long_formula}]},
+                {"math": long_formula},
+            ]}
             doc["pages"]["listing"] = {"label": "コード", "blocks": [
                 {"code": dict(text=CODE_SAMPLE, language="python", removed=[2], added=[3], highlight=[5])},
                 {"code": dict(text='{"count": 24, "ok": true}', language="json")},
@@ -73,6 +82,31 @@ def check_table_resize(page):
             if (panel.querySelector('.st-modal').open !== open || !viewport.clientWidth ||
                 Math.abs(table.offsetWidth - expected) > 1) throw Error('table resize')
         }
+    }""")
+
+
+def check_formulas(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=equations]').click()
+    frame.evaluate(r"""async () => {
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+        const formulas = [...document.querySelectorAll('shiryo-formula')]
+        const [fraction, roots, matrix, invalid] = formulas
+        if (!fraction.querySelector('mfrac') || !roots.querySelector('msubsup') ||
+            !roots.querySelector('msqrt') || matrix.querySelectorAll('mtd').length !== 4 ||
+            invalid.querySelector('img,a,math') || !invalid.querySelector('small').offsetHeight)
+            throw Error('formula content')
+        if (formulas.slice(-2).some(el => el.scrollWidth <= el.clientWidth || el.tabIndex !== 0))
+            throw Error('formula overflow')
+        document.getElementById('find-open').click()
+        const input = document.querySelector('#find-box input')
+        input.value = '1723'
+        input.dispatchEvent(new CompositionEvent('compositionend'))
+        if (document.querySelector('.find-list [data-hit]')) throw Error('fraction search')
+        input.value = '\\frac{17}{23}'
+        input.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',bubbles:true}))
+        if (!fraction.matches('.find-hit')) throw Error('formula search')
+        document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true}))
     }""")
 
 
@@ -129,6 +163,12 @@ def verify_browser():
                             errors.append(message.text)
 
                     page.on("console", on_console)
+
+                    def on_request(request):
+                        if request.url.startswith(("http://", "https://")):
+                            errors.append("unexpected network request")
+
+                    page.on("request", on_request)
                     page.goto(path.as_uri())
                     page.wait_for_function("document.querySelector('pre').textContent !== '検査中'")
                     result = json.loads(page.locator("pre").text_content())
@@ -139,6 +179,7 @@ def verify_browser():
                         require(screen == dict(width=w, height=h, sections=sections, failures=[]),
                                 f"{path.stem}: {screen}")
                     if path.stem.startswith("preview-g01-"):
+                        check_formulas(page)
                         check_code(page)
                     if path.stem.startswith("preview-g03-"):
                         check_table_resize(page)
@@ -147,6 +188,19 @@ def verify_browser():
                     page.wait_for_function("JSON.parse(document.querySelector('pre').textContent).print !== null")
                     printed = json.loads(page.locator("pre").text_content())["print"]
                     if path.stem.startswith("preview-g01-"):
+                        page.frames[1].evaluate("""() => {
+                            const formulas = [...document.querySelectorAll('shiryo-formula')]
+                            for (const el of formulas.slice(0, 3)) {
+                                const math = el.querySelector('math')
+                                if (!math.getBoundingClientRect().height || el.scrollWidth > el.clientWidth + 1)
+                                    throw Error('formula print bounds')
+                            }
+                            for (const el of formulas.slice(-2)) {
+                                const raw = el.querySelector('.formula-source span')
+                                if (!raw.offsetHeight || !raw.textContent.endsWith('z') ||
+                                    el.scrollWidth > el.clientWidth + 1) throw Error('formula print')
+                            }
+                        }""")
                         line = page.frames[1].locator(".src-line").first
                         ink = line.evaluate("el => getComputedStyle(el,'::before').color === getComputedStyle(el).color")
                         require(line.is_visible() and ink, "code print")

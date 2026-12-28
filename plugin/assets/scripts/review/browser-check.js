@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -45,7 +45,8 @@ async function measure(window) {
   if (current) {
     const elements = [...document.querySelectorAll('body,body *:not(script,style)')].filter(el =>
       el.matches('body,select,input,button') || [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim()))
-    const mismatch = [...elements].find(el => normalize(window.getComputedStyle(el).fontFamily) !== family)
+    const mismatch = [...elements].find(el => !el.closest('shiryo-formula') &&
+      normalize(window.getComputedStyle(el).fontFamily) !== family)
     if (mismatch) failures.push('font mismatch ' + mismatch.tagName + ': ' + window.getComputedStyle(mismatch).fontFamily)
   }
   const ids = [...document.querySelectorAll('[id]')].map(el => el.id)
@@ -59,6 +60,11 @@ async function measure(window) {
       continue
     }
     await document.fonts.ready
+    for (const formula of panel.querySelectorAll('shiryo-formula')) {
+      const visible = formula.querySelector('math') || formula.querySelector('.formula-source')
+      if (!visible.getBoundingClientRect().height || formula.offsetWidth > panel.clientWidth)
+        failures.push(section + ' formula bounds')
+    }
     for (const button of panel.querySelectorAll('[data-photo]')) {
       const image = button.querySelector('img')
       try {

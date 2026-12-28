@@ -5,6 +5,7 @@ from html import escape
 from urllib.parse import urlsplit
 
 from render.code import code_html
+from render.formulas import formula, paragraph
 from render.plots import plot
 from render.tables import data_table
 from render.charts import COLORS, ICONS, table, tip
@@ -148,7 +149,7 @@ def panels(kind, values, destinations=None):
 
 
 def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None,
-          images=False, snippets=False):
+          images=False, snippets=False, math_chars=None):
     allowed = "heading text note code list table chart source"
     if modern:
         allowed += " cards columns comparison timeline"
@@ -156,11 +157,17 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
         allowed += " diagram"
     if images:
         allowed += " image"
+    if math_chars is not None:
+        allowed += " math paragraph"
     fields(item, "", allowed)
     require(len(item) == 1, "one kind per block")
     key, value = next(iter(item.items()))
     if key in ("cards", "columns", "timeline"):
         return panels(key, value, destinations)
+    if key == "math":
+        return formula(value, "block", math_chars)
+    if key == "paragraph":
+        return paragraph(value, math_chars)
     if modern and key == "code":
         if snippets and isinstance(value, dict):
             content = code_html(value)
@@ -224,9 +231,9 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
 
 
 def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False,
-              images=False, snippets=False):
+              images=False, snippets=False, math_chars=None):
     content = "".join(block(item, modern, destinations, icon, expanded, diagram,
-                            index if tables else None, images, snippets)
+                            index if tables else None, images, snippets, math_chars)
                       for index, item in enumerate(page["blocks"]))
     return f'<article class="box content">{content}</article>'
 

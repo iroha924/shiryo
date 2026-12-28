@@ -1,0 +1,16 @@
+.math-paragraph{line-height:1.9;white-space:pre-wrap}
+shiryo-formula{display:inline-block;max-width:100%;vertical-align:middle;overflow-x:auto;line-height:normal}
+shiryo-formula.block{display:block;text-align:center;padding-block:12px}
+shiryo-formula math{font-family:math,serif;width:max-content;font-size:1.2em;white-space:nowrap;overflow-wrap:normal}
+shiryo-formula.block math{margin-inline:auto}
+shiryo-formula:focus-visible{outline:2px solid var(--rust);outline-offset:-2px}
+.formula-source{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.formula-source small{display:block;color:var(--rust);font-weight:700}
+.formula-source span{font-family:inherit}
+shiryo-formula math+.formula-source{display:none}
+@media print{
+ shiryo-formula{overflow:visible}
+ shiryo-formula.wide{display:block;text-align:left}
+ shiryo-formula.wide math{display:none}
+ shiryo-formula.wide .formula-source{display:block}
+}

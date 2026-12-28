@@ -139,6 +139,58 @@ class GeneralTests(unittest.TestCase):
                 self.doc["pages"]["steps"]["blocks"] = [{"code": dict(text="x\n", **bad)}]
                 render(self.doc)
 
+    def test_math_render_and_fallback(self):
+        blocks = self.doc["pages"]["steps"]["blocks"]
+        blocks.extend([
+            {"paragraph": ["割合は ", {"math": r"\frac{a_1}{b^2}"}, " です。"]},
+            {"math": r"\begin{pmatrix}1&2\\3&\sqrt{x}\end{pmatrix}"},
+            {"math": r"\href{https://example.invalid}{</span><img src=x>}"},
+        ])
+        html = render(self.doc)
+        self.assertEqual(load_report(html), self.doc)
+        self.assertIn("<mfrac>", html)
+        self.assertEqual(html.count("<mtd>"), 4)
+        self.assertIn("<msqrt>", html)
+        self.assertNotIn("<img src=x>", html)
+        self.assertIn("&lt;img src=x&gt;", html)
+        self.assertIn("数式を解釈できない", html)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            render(self.doc, "1.11.0")
+
+    def test_math_limits(self):
+        from render.formulas import formula
+        for source in [r"\frac{x}", r"\unknown", r"x^2^3", "}", "a&b", r"\input{file}",
+                       r"\begin{matrix}1&2\\3\end{matrix}", "{" * 25 + "x" + "}" * 25,
+                       r"\begin{matrix}" + "&".join(["x"] * 13) + r"\end{matrix}"]:
+            with self.subTest(source=source):
+                output = formula(source, "inline", set())
+                self.assertNotIn("<math ", output)
+                self.assertIn("数式を解釈できない", output)
+        for source in ["", None, 3, "x" * 4097]:
+            with self.assertRaises(ValueError):
+                formula(source, "inline", set())
+
+    def test_math_update_preserves_missing_glyph(self):
+        blocks = [{"math": "\U0001d11e"}, {"paragraph": ["値", {"math": "\U0001d11e"}]}]
+        self.doc["pages"]["steps"]["blocks"] = blocks
+        original = self.root / "math.html"
+        raw = render(self.doc).encode("utf8")
+        original.write_bytes(raw)
+        self.assertTrue(b"U+1D11E" in raw)
+        patch = self.root / "math.json"
+        new_blocks = blocks + [{"text": "補足"}]
+        patch.write_text(json.dumps(dict(id="delivery", changes={"pages":{"steps":{"blocks":new_blocks}}})))
+        output = self.root / "updated.html"
+        run(SimpleNamespace(action="update", input=original, patch=patch, output=output,
+                            finish=None, browser=None, source=None, brief=None, show_changes=True))
+        self.assertEqual(original.read_bytes(), raw)
+        self.assertEqual(load_report(output.read_text(encoding="utf8"))["pages"]["steps"]["blocks"], new_blocks)
+        check = SimpleNamespace(action="check", input=output, original=original, patch=patch)
+        self.assertEqual(run(check)["revision_check"], "verified")
+        blocks.append({"text": "\U0001d11e"})
+        with self.assertRaisesRegex(ValueError, "U\\+1D11E"):
+            render(self.doc)
+
     def test_update(self):
         original = self.root/"original.html"
         self.doc["pages"]["steps"]["blocks"].append({"code": {"language": "py", "text": "return 42"}})
