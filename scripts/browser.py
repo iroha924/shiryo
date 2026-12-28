@@ -1671,6 +1671,12 @@ def check_changes(browser, folder):
             button("wrong").click()
             area.select_option("A")
             require(empty.inner_text() == "A / どちらも誤答の質問は0問です。", f"no change {empty.inner_text()}")
+            area.select_option("")
+            button("worsened").click()
+            verdict.select_option("1-correct")
+            require(not shown() and empty.inner_text() == "該当する質問がありません。条件を変えてください。", f"contradicting filters {empty.inner_text()}")
+            button("wrong").click()
+            area.select_option("A")
             query.fill("その2")
             require(empty.inner_text() == "該当する質問がありません。条件を変えてください。", "search within a change")
             query.fill("")
@@ -1701,6 +1707,10 @@ def check_one_sided(browser, folder):
     path = folder / "one-sided.html"
     path.write_text(render(withhold(dict(version=1, id="sided", title="評価", summary=dict(title="要約", text="本文"),
         evaluation=dict(methods=["前", "後"], rows=[["A", 2, 1, 1]]), pages=dict(cases=dict(label="質問", blocks=[{"cases": dict(runs=runs)}]))))), encoding="utf8")
+    quiet = folder / "one-sided-private.html"
+    quiet.write_text(render(withhold(dict(version=1, id="quiet", title="評価", summary=dict(title="要約", text="本文"),
+        evaluation=dict(methods=["前", "後"], rows=[["A", 1, 0, 1]]), pages=dict(cases=dict(label="質問", blocks=[{"cases": dict(runs=[
+            [item("c", "wrong", "前")], [item("c", "correct", "後"), dict(item("s", "wrong", "後"), private=True, question="伏せる質問文")]])}]))))), encoding="utf8")
     for width in (1440, 760):
         with browser.new_context(offline=True, viewport=dict(width=width, height=800)) as context:
             context.set_default_timeout(8000)
@@ -1719,10 +1729,24 @@ def check_one_sided(browser, folder):
             for kind, ids in dict(common=["b", "c"], improved=["c"], worsened=["b"], first=["a"], second=["d"]).items():
                 page.locator(f".case-changes [data-change={kind}]").click()
                 require(shown() == ids and pressed() == [kind], f"{kind} {shown()}")
+            # A verdict picked by hand covers the whole run, a followed mark only the shared questions.
+            page.locator(".case-changes [data-change=second]").click()
+            page.locator("[data-pick=verdict]").select_option("1-wrong")
+            require(shown() == ["b", "d"], f"whole run {shown()}")
+            page.locator("[data-pick=verdict]").select_option("")
             page.locator("[data-id=d] summary").click()
             sides = page.locator("[data-id=d] .answers section").all_inner_texts()
             require("この回にはない質問です" in sides[0] and "後の回答d" in sides[1], f"one side {sides}")
             require(page.evaluate("document.documentElement.scrollWidth <= innerWidth") and not errors, f"one-sided {errors}")
+            page.goto(quiet.as_uri())
+            page.locator("[role=tab][data-section=cases]").click()
+            page.locator("[data-pick=verdict]").select_option("1-wrong")
+            text = page.locator(".case-empty").inner_text()
+            require(text == "後の誤答1問は、すべて非公開です。", f"private question of one run {text}")
+            page.locator(".case-changes [data-change=common]").click()
+            page.locator("[data-pick=verdict]").select_option("1-wrong")
+            text = page.locator(".case-empty").inner_text()
+            require(text == "共通の質問のうち、後の誤答は0問です。", f"shared questions {text}")
     print("one-sided ok")
 
 

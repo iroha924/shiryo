@@ -12,6 +12,7 @@ for(const root of document.querySelectorAll('.cases:has(.case-changes)')){
   const change=root.dataset.change
   for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.change===change))
   const empty=root.querySelector('.case-empty')
+  if(change && change!=='common' && verdict.value && empty.textContent)empty.textContent='該当する質問がありません。条件を変えてください。'
   // Private questions without an area cannot be told apart by area.
   if(!change || !empty.textContent || verdict.value || tools.querySelector('input').value.trim() ||
      area?.value && withheld.some(item=>!item.area))return

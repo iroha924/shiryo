@@ -595,9 +595,19 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 js += asset("scripts/case-empty.js")
                 extra += asset("styles/case-empty.css")
             if generator in CHANGES:
-                old = "item.verdicts[own]===kind)"
-                require(js.count(old) == 1, "unexpected empty list runtime")
-                js = js.replace(old, "item.verdicts[own]===kind && !item.verdicts.includes(null))")
+                # A verdict picked by hand covers the whole run; the published totals hold shared questions only.
+                for old, new in {
+                    " return {\n  total:rows.reduce(":
+                        " const shared=document.querySelector('.cases').dataset.change==='common'\n"
+                        " const alone=verdicts=>verdicts.includes(null) && verdicts[own]===kind\n"
+                        " const extra=shared?0:cases.rows.filter(row=>(!area || row.area===area) && alone(row.results.map(result=>result && result.verdict))).length+\n"
+                        "  (cases.withheld || []).filter(item=>(!area || item.area===area) && alone(item.verdicts)).reduce((sum,item)=>sum+item.count,0)\n"
+                        " return {\n  total:extra+rows.reduce(",
+                    "item.verdicts[own]===kind)": "item.verdicts[own]===kind && !(shared && item.verdicts.includes(null)))",
+                    "  empty.textContent=label+(": "  empty.textContent=(root.dataset.change==='common'?'共通の質問のうち、':'')+label+(",
+                }.items():
+                    require(js.count(old) == 1, "unexpected empty list runtime")
+                    js = js.replace(old, new)
                 js += asset("scripts/case-changes.js")
                 extra += asset("styles/case-changes.css")
             if generator in WITHHELD and facts:
