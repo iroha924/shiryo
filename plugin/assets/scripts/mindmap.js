@@ -93,8 +93,30 @@
    const order=[...edges.filter(edge=>!edge.el.matches('.linked')),...edges.filter(edge=>edge.el.matches('.linked'))]
    if(order.some((edge,i)=>lines.children[i]!==edge.el))lines.append(...order.map(edge=>edge.el))
   }
+  let settling=false
+  function refit(){
+   settling=true
+   dispatchEvent(new Event('resize'))
+   settling=false
+  }
+  const center=()=>graph.style.margin=''
+  // Keep the control under the pointer while the drawing changes size.
+  function hold(anchor,before){
+   const now=anchor.getBoundingClientRect(),box=graph.getBoundingClientRect()
+   const dx=before.left-now.left,dy=before.top+before.height/2-now.top-now.height/2
+   const spare=frame.clientWidth-box.width,below=frame.clientHeight-box.height
+   if(spare>0)graph.style.marginLeft=Math.min(spare,Math.max(0,spare/2+dx))+'px'
+   else frame.scrollLeft-=dx
+   if(viewer.matches('.expanded') && below>0){
+    graph.style.marginTop=Math.min(below,Math.max(0,dy))+'px'
+    return
+   }
+   const old=frame.scrollTop
+   frame.scrollTop-=dy
+   if(!viewer.matches('.expanded'))window.scrollBy({top:old-frame.scrollTop-dy,behavior:'instant'})
+  }
   function update(anchor,action){
-   const before=anchor?.getBoundingClientRect().top
+   const before=anchor?.getBoundingClientRect()
    action()
    const pressed=nodes.get(graph.querySelector('.flow-node[aria-pressed=true]')?.dataset.node)
    let holder=pressed
@@ -103,14 +125,9 @@
    if(holder!==pressed)selectFlowNode(holder.el,graph)
    else highlightFlow(graph)
    mark()
-   dispatchEvent(new Event('resize'))
-   if(!anchor || !graph.getClientRects().length)return
-   // Keep the control under the pointer while the drawing changes size.
-   let moved=anchor.getBoundingClientRect().top-before
-   const old=frame.scrollTop
-   frame.scrollTop+=moved
-   moved-=frame.scrollTop-old
-   if(!viewer.matches('.expanded'))window.scrollBy({top:moved,behavior:'instant'})
+   center()
+   refit()
+   if(anchor && graph.getClientRects().length)hold(anchor,before)
   }
   const actions=document.createElement('div')
   actions.className='mind-actions'
@@ -176,14 +193,17 @@
     branches.forEach(node=>node.closed=paused.includes(node))
     paused=null
    }
+   center()
    draw()
    mark()
-   if(!on)dispatchEvent(new Event('resize'))
+   if(!on)refit()
   }
   addEventListener('beforeprint',()=>print(true))
   addEventListener('afterprint',()=>print(false))
   matchMedia('print').addEventListener('change',event=>print(event.matches))
+  addEventListener('resize',()=>{if(!settling)center()})
+  viewer.querySelector('.viewer-tools').addEventListener('click',center)
   draw()
-  dispatchEvent(new Event('resize'))
+  refit()
  }
 })()

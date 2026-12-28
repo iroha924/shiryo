@@ -877,6 +877,21 @@ def check_mindmap(page):
             page.wait_for_timeout(100)
         raise ValueError(name)
 
+    frame.locator('#find-open').click()
+    frame.locator('#find-box input').fill("7")
+    frame.locator('.find-list [data-hit]').first.wait_for()
+    results = []
+    while True:
+        results += frame.locator('.find-list [data-hit]').evaluate_all("hits => hits.map(hit => hit.textContent)")
+        following = frame.get_by_role("button", name="次の結果を表示")
+        if not following.count():
+            break
+        following.dispatch_event("click")
+    chapter = [text for text in results if text.startswith("論点")]
+    require(any("項目0-7" in text for text in chapter) and not [text for text in chapter if text.endswith("図・画像7")],
+            f"mindmap search counts {chapter}")
+    page.keyboard.press("Escape")
+
     # Printing always shows every item, then returns to the same screen.
     page.emulate_media(media="print")
     settle(first, "mindmap print")
@@ -1045,13 +1060,44 @@ def check_diagram_style(browser, folder):
     print("diagram style ok")
 
 
+def check_steady_toggle(page, viewer):
+    """Close and reopen branches by clicking the same point twice while the drawing is rescaled."""
+    first = viewer.evaluate(MAP_STATE)
+
+    def twice(control):
+        control.evaluate("el => el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'})")
+        # Leave room to scroll, since a page cannot move past its own ends.
+        page.evaluate("() => scrollTo(0, Math.min(scrollY, document.documentElement.scrollHeight-innerHeight-150))")
+        box = control.bounding_box()
+        x, y = box["x"]+min(5, box["width"]/2), box["y"]+box["height"]/2
+        for expected in ("false", "true"):
+            page.mouse.click(x, y)
+            now = control.bounding_box()
+            require(control.get_attribute("aria-expanded") == expected, f"mindmap second click {box} {now}")
+            require(abs(now["x"]-box["x"]) < 3 and abs(now["y"]+now["height"]/2-y) < 3, f"mindmap moves {box} {now}")
+        require(viewer.evaluate(MAP_STATE) == first, "mindmap steady state")
+
+    for i in (3, 5):
+        twice(viewer.locator('.mind-toggle').nth(i))
+    centered = "el => { const a = el.querySelector('.mind').getBoundingClientRect(), b = el.querySelector('.diagram').getBoundingClientRect(); return Math.abs(a.left+a.right-b.left-b.right) }"
+    viewer.locator('.mind-toggle').nth(4).click()
+    viewer.get_by_role("button", name="すべて開く").click()
+    require(viewer.evaluate(centered) < 3, "mindmap centered again")
+    for _ in range(8):
+        viewer.get_by_role("button", name="拡大").click()
+    twice(viewer.locator('.mind-toggle').nth(4))
+    viewer.get_by_role("button", name="全体を表示").click()
+    require(viewer.evaluate(centered) < 3, "mindmap overview position")
+
+
 def check_full_screen(browser, folder):
     doc = dict(version=1, id="full", title="構成", summary=dict(title="概要", text="検証用"), pages=dict(
         first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
         second=dict(label="全体", blocks=[{"diagram": dict(id="system-all", system=dense_system())}]),
         third=dict(label="データ", blocks=[{"diagram": dict(id="er-all", er=dense_er())}]),
         fourth=dict(label="日程", blocks=[{"diagram": dict(id="gantt-plan", gantt=GANTT)}]),
-        fifth=dict(label="論点", blocks=[{"diagram": dict(id="map-scope", mindmap=MINDMAP)}])))
+        fifth=dict(label="論点", blocks=[{"diagram": dict(id="map-scope", mindmap=MINDMAP)},
+                                       {"diagram": dict(id="map-all", mindmap=dense_mindmap())}])))
     path = folder / "full.html"
     path.write_text(render(doc), encoding="utf8")
     with browser.new_page(offline=True, viewport=dict(width=1920, height=1080)) as page:
@@ -1123,8 +1169,21 @@ def check_full_screen(browser, folder):
         require(viewer.get_attribute("data-diagram") == "map-scope" and not viewer.locator('.folded').count(), "mindmap full screen")
         viewer.locator('.mind-toggle').first.click()
         require(viewer.locator('.flow-node.folded').count() == 7, "mindmap full screen close")
+        toggle = viewer.locator('.mind-toggle').first
+        box = toggle.bounding_box()
+        page.mouse.click(box["x"]+6, box["y"]+box["height"]/2)
+        require(toggle.get_attribute("aria-expanded") == "true", "mindmap full screen reopen")
+        now = toggle.bounding_box()
+        require(abs(now["x"]-box["x"]) < 3 and abs(now["y"]+now["height"]/2-box["y"]-box["height"]/2) < 3,
+                f"mindmap full screen moves {box} {now}")
+        page.mouse.click(now["x"]+6, now["y"]+now["height"]/2)
         clipped = viewer.locator('.diagram').evaluate("el => el.scrollHeight > el.clientHeight+1 || el.scrollWidth > el.clientWidth+1")
         require(not clipped and not errors, f"mindmap full screen bounds {errors}")
+        page.goto(path.as_uri())
+        page.reload()
+        page.locator('[role=tab][data-section=fifth]').click()
+        check_steady_toggle(page, page.locator('[data-diagram=map-all]'))
+        require(not errors, f"mindmap toggle {errors}")
     print("full screen ok")
 
 
