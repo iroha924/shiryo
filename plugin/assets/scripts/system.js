@@ -54,16 +54,6 @@
   viewer.addEventListener('keydown',event=>{
    if(event.key==='Escape' || (event.key==='Enter' || event.key===' ') && event.target.closest('.flow-node'))clear()
   })
-  // Releasing a drag also fires a click; keep the selection while panning.
-  const frame=graph.parentElement
-  let press
-  frame.addEventListener('pointerdown',event=>{
-   press=event.target.closest('[role=button]')?null:[event.clientX,event.clientY]
-  })
-  frame.addEventListener('click',event=>{
-   if(press && Math.hypot(event.clientX-press[0],event.clientY-press[1])>4)event.stopPropagation()
-   press=null
-  },true)
   new MutationObserver(()=>{
    mark()
    const first=notes.find(note=>note.matches('.linked'))

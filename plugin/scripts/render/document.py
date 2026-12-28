@@ -367,6 +367,15 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 if generator in MULTIPLE and generator not in PRINT_RESIZE:
                     viewer = viewer.replace(" || matchMedia('print').matches", "")
                     viewer = viewer.replace(" matchMedia('print').addEventListener('change',layout)\n", "")
+                if generator in MULTIPLE and generator not in SYSTEM:
+                    # Older reports keep the selection behavior they were published with.
+                    start = viewer.index("   // Releasing a drag")
+                    viewer = viewer[:start] + viewer[viewer.index("   return button\n", start):]
+                    start = viewer.index("    clear()\n   })\n   viewer.addEventListener('keydown'")
+                    stop = viewer.index("   new MutationObserver(()=>{\n    mark()", start)
+                    viewer = (viewer[:start] + "    pinned=null\n    if(e.target.closest('.flow-node'))mark()\n"
+                              "    else clear()\n   })\n   viewer.addEventListener('keydown',e=>{if(e.key==='Escape')clear()})\n"
+                              + viewer[stop:])
                 if has_system:
                     # Boundaries keep their proportions in full screen.
                     for old, new in {

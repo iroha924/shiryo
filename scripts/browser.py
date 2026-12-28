@@ -557,6 +557,68 @@ def check_system_print(page):
     }""")
 
 
+def drag(page, frame):
+    """Pan from a point that holds no control, and return how far the drawing moved."""
+    box = frame.bounding_box()
+    x, y = frame.evaluate("""(el, [left, top, width, height]) => {
+        for (let y = top+height/2; y > top+5; y -= 7) {
+            for (let x = left+width*.7; x > left+width*.4; x -= 7) {
+                const hit = document.elementFromPoint(x, y)
+                if (el.contains(hit) && !hit.closest('[role=button]')) return [x, y]
+            }
+        }
+    }""", [box["x"], box["y"], box["width"], box["height"]])
+    before = frame.evaluate("el => el.scrollLeft + el.scrollTop")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x-60, y-60, steps=5)
+    page.mouse.up()
+    return frame.evaluate("el => el.scrollLeft + el.scrollTop") - before
+
+
+def check_selection(browser, folder):
+    """Change selections and pan the original flow and network diagrams with real input."""
+    from render.document import asset
+    network = json.loads(asset("examples/general.json"))["network"]
+    flow = json.loads(asset("examples/example.json"))["flow"]
+    doc = dict(version=1, id="select", title="処理", summary=dict(title="概要", text="検証用"), pages=dict(
+        first=dict(label="処理", blocks=[{"diagram": dict(id="net", network=network)},
+                                        {"diagram": dict(id="flow", flow=flow)}])))
+    path = folder / "selection.html"
+    path.write_text(render(doc), encoding="utf8")
+    with browser.new_page(offline=True, viewport=dict(width=1440, height=900)) as page:
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(path.as_uri())
+        page.locator('[role=tab][data-section=first]').click()
+        viewer = page.locator('[data-diagram=net]')
+        note = viewer.locator('.changes li').first
+        node = viewer.locator('.flow-node').last
+        expected = viewer.evaluate("""el => {
+            const id = [...el.querySelectorAll('.flow-node')].at(-1).dataset.node
+            return [...el.querySelectorAll('.flow-edge')].map(e => [e.dataset.from, e.dataset.to].includes(id))
+        }""")
+        linked = "edges => edges.map(e => e.matches('.linked'))"
+        for select in (lambda: node.press("Enter"), node.click):
+            note.click()
+            require(note.get_attribute("aria-pressed") == "true", "network note")
+            select()
+            require(viewer.locator('.flow-edge').evaluate_all(linked) == expected and
+                    note.get_attribute("aria-pressed") == "false", "network note to node")
+        for key in ("net", "flow"):
+            viewer = page.locator(f'[data-diagram={key}]')
+            node = viewer.locator('.flow-node').first
+            for _ in range(6):
+                viewer.get_by_role("button", name="拡大").click()
+            node.press("Enter")
+            require(drag(page, viewer.locator('.diagram')) > 30, f"{key} drag")
+            require(node.get_attribute("aria-pressed") == "true", f"{key} selection after drag")
+            node.press("Escape")
+            require(not viewer.locator('.flow-node[aria-pressed=true]').count(), f"{key} reset")
+        require(not errors, f"selection {errors}")
+    print("selection ok")
+
+
 def check_full_screen(browser, folder):
     doc = dict(version=1, id="full", title="構成", summary=dict(title="概要", text="検証用"), pages=dict(
         first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
@@ -713,6 +775,7 @@ def verify_browser():
                         require(line.is_visible() and ink, "code print")
                     require(printed == sections and not errors, f"{path.stem}: {printed}, {errors}")
                     print(path.stem, "ok")
+            check_selection(browser, Path(tmp))
             check_full_screen(browser, Path(tmp))
         finally:
             browser.close()

@@ -55,6 +55,13 @@ function arrowTip(tip,back){
     if(drag)frame.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY)
    })
    frame.addEventListener('lostpointercapture',()=>drag=null)
+   // Releasing a drag also fires a click; keep the selection while panning.
+   let press
+   frame.addEventListener('pointerdown',e=>{press=e.target.closest('[role=button]')?null:[e.clientX,e.clientY]})
+   frame.addEventListener('click',e=>{
+    if(press && Math.hypot(e.clientX-press[0],e.clientY-press[1])>4)e.stopPropagation()
+    press=null
+   },true)
    return button
   })
   function show(figure){
@@ -325,11 +332,11 @@ function arrowTip(tip,back){
    }
    viewer.addEventListener('click',e=>{
     if(e.target.closest('.changes li,.viewer-tools'))return
-    pinned=null
-    if(e.target.closest('.flow-node'))mark()
-    else clear()
+    clear()
    })
-   viewer.addEventListener('keydown',e=>{if(e.key==='Escape')clear()})
+   viewer.addEventListener('keydown',e=>{
+    if(e.key==='Escape' || (e.key==='Enter' || e.key===' ') && e.target.closest('.flow-node'))clear()
+   })
    new MutationObserver(()=>{
     mark()
     const first=notes.find(n=>n.matches('.linked'))
