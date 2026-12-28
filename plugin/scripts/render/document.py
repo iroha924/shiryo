@@ -8,6 +8,7 @@ from html import escape
 from core.fonts import face_css, check_content, coverage
 from render.presentation import choose_icon, link_summary, typeset
 from render.network import network
+from render.system import system
 from render.code import code_html
 from render.sections import panels, page_icon, check_options, keys, page_html, revision_html
 from core.images import verify_assets
@@ -15,8 +16,9 @@ from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.9"
-SANKEY = (GENERATOR,)
+GENERATOR = "1.11.10"
+SYSTEM = (GENERATOR,)
+SANKEY = ("1.11.9",) + SYSTEM
 BUBBLE = ("1.11.8",) + SANKEY
 WATERFALL = ("1.11.7",) + BUBBLE
 CONFUSION = ("1.11.6",) + WATERFALL
@@ -161,6 +163,11 @@ def diagrams(doc, generator, identifier=None):
         data = doc["sequence"]
         parts.append(figure(13, data["title"], "矢印から再生、名前をクリックして固定",
                             sequence(data), data["description"]))
+    if "system" in doc:
+        data = doc["system"]
+        content = system(data)
+        parts.append(figure(12, data["title"], "実線は要求、破線は応答、丸印は境界を越える位置。クリックで固定、余白で解除",
+                            content, data["description"]))
     if generator in VIEWERS:
         if identifier:
             prefix = f"fig-{identifier}-"
@@ -229,11 +236,12 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     diagram_ids = set()
 
     def inline_diagram(data):
-        fields(data, "id", "flow network sequence")
+        fields(data, "id", "flow network sequence system")
         identifier = data["id"]
         require(isinstance(identifier, str) and ID.fullmatch(identifier), "invalid diagram id")
         require(identifier not in diagram_ids, "duplicate diagram id")
         require(len(data) == 2, "expected one diagram kind")
+        require("system" not in data or generator in SYSTEM, "system requires generator 1.11.10 or later")
         diagram_ids.add(identifier)
         validate_diagram(data)
         return diagrams(data, generator, identifier)
@@ -242,6 +250,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         isinstance(block, dict) and ("math" in block or "paragraph" in block)
         for page in doc.get("pages", {}).values() for block in page["blocks"]
     )
+    has_system = any(isinstance(block, dict) and isinstance(block.get("diagram"), dict) and "system" in block["diagram"]
+                     for page in doc.get("pages", {}).values() for block in page["blocks"])
     chart_kinds = [block["chart"].get("kind") for page in doc.get("pages", {}).values()
                    for block in page["blocks"] if isinstance(block, dict) and isinstance(block.get("chart"), dict)]
     require("sankey" not in chart_kinds or generator in SANKEY, "sankey requires generator 1.11.9 or later")
@@ -357,7 +367,21 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 if generator in MULTIPLE and generator not in PRINT_RESIZE:
                     viewer = viewer.replace(" || matchMedia('print').matches", "")
                     viewer = viewer.replace(" matchMedia('print').addEventListener('change',layout)\n", "")
+                if has_system:
+                    # Boundaries keep their proportions in full screen.
+                    for old, new in {
+                        "if(full && factor>0){\n     const chain":
+                            "if(full && !frame.querySelector('.system') && factor>0){\n     const chain",
+                        "const natural=box.height":
+                            "const list=frame.querySelector('.system[data-wide]')?180:0\n   const natural=box.height",
+                        ".children.length*60 || 0)": ".children.length*60 || 0)+list",
+                        "const height=body.clientHeight-player": "const height=body.clientHeight-player-list",
+                    }.items():
+                        require(viewer.count(old) == 1, "unexpected viewer runtime")
+                        viewer = viewer.replace(old, new)
                 js += viewer
+                if has_system:
+                    js += asset("scripts/system.js")
             else:
                 js += asset("legacy/viewer-1.8.js")
         else:
@@ -414,6 +438,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             extra += "@media screen{#report .viewer .changes li > b{place-content:center;text-align:center;line-height:1}}"
     if generator in PLOTS:
         extra += asset("styles/plots.css")
+    if has_system:
+        extra += asset("styles/system.css")
     if "confusion" in chart_kinds:
         extra += asset("styles/confusion.css")
     if "sankey" in chart_kinds:

@@ -17,6 +17,27 @@ CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' 
 MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
+SYSTEM = dict(
+    title="注文の認証", description="社外の認証を使う経路を示します。",
+    boundaries=[dict(id="internal", name="社内"), dict(id="external", name="社外")],
+    services=[dict(id="order", name="注文", boundary="internal"),
+              dict(id="auth-in", name="認証", boundary="internal"),
+              dict(id="auth-ex", name="認証", boundary="external")],
+    connections=[{"from": "order", "to": "auth-in", "request": "社員の権限を照会", "response": "権限"},
+                 {"from": "order", "to": "auth-ex", "request": "トークンを検証", "response": "検証結果"},
+                 {"from": "auth-ex", "to": "order", "request": "失効を通知"}])
+
+
+def dense_system():
+    """Reach every input limit, including routes that skip a boundary."""
+    return dict(title="全体構成", description="4つの境界をまたぐ通信です。",
+                boundaries=[dict(id=f"zone-{i}", name="境"*13+str(i)) for i in range(4)],
+                services=[dict(id=f"service-{i}", name=["認証", "長"*14, "Authentication", "通知"][i//4],
+                               boundary=f"zone-{i%4}") for i in range(16)],
+                connections=[{"from": f"service-{i}", "to": f"service-{(i+(3, 4, 5, 7)[i//4])%16}",
+                              "request": "依頼"*40, "response": "結果"*40} for i in range(16)])
+
+
 SANKEY = dict(kind="sankey", title="受付から完了までの流れ", unit="件", stages=[
     [dict(name="受付")],
     [dict(name="窓口", reason="本人確認の書類を待っているため、5件を保留"), dict(name="オンライン")],
@@ -152,6 +173,11 @@ def samples(folder):
                 {"code": dict(text='{"count": 24, "ok": true}', language="json")},
                 {"code": dict(text="if <unknown> 42", language="other")},
                 {"code": dict(text=MULTILINE_SAMPLE, language="py", highlight=[2])},
+            ]}
+        if key == "preview-g02":
+            doc["pages"]["system"] = {"label": "構成", "blocks": [
+                {"diagram": dict(id="system-auth", system=SYSTEM)},
+                {"diagram": dict(id="system-all", system=dense_system())},
             ]}
         if key == "preview-g03":
             path = folder / "sample.png"
@@ -442,6 +468,98 @@ def check_code(page):
     }""", [CODE_SAMPLE, MULTILINE_SAMPLE])
 
 
+def check_system(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=system]').click()
+    viewer = frame.locator('[data-diagram=system-auth]')
+    other = frame.locator('[data-diagram=system-all]')
+    notes = viewer.locator('.changes li')
+
+    def linked(scope=viewer):
+        return scope.locator('.flow-edge.linked').evaluate_all(
+            "edges => edges.map(e => e.dataset.connection + e.dataset.kind[2])")
+
+    for i, expected in enumerate((["0q", "0s"], ["1q", "1s"], ["2q"])):
+        notes.nth(i).click()
+        require(linked() == expected, f"system connection {i}")
+        require(notes.nth(i).get_attribute("aria-pressed") == "true", "system pinned")
+        require(viewer.locator('.changes li.linked').count() == 1, "system note")
+    notes.nth(1).press("Enter")
+    require(viewer.locator('.flow-node:not(.dim)').evaluate_all("n => n.map(x => x.getAttribute('aria-label'))")
+            == ["社内／注文", "社外／認証"], "system endpoints")
+    require(not linked(other) and not other.locator('.dim').count(), "system isolation")
+    notes.nth(1).press("Escape")
+    notes.nth(1).blur()
+    page.mouse.move(0, 0)
+    require(not linked() and not viewer.locator('.dim,.network-wrap [aria-pressed=true]').count(), "system reset")
+    external = viewer.locator('.flow-node[aria-label="社外／認証"]')
+    external.press("Enter")
+    require(linked() == ["1q", "1s", "2q"], "system service")
+    require([n.get_attribute("data-connection") for n in viewer.locator('.changes li.linked').all()] == ["1", "2"],
+            "system service notes")
+    external.press("Escape")
+    external.blur()
+    require(not linked(), "system service reset")
+    frame.evaluate("""() => {
+        for (const graph of document.querySelectorAll('.flow.system')) {
+            for (const node of graph.querySelectorAll('.flow-node')) {
+                const box = node.querySelector('rect').getBBox(), text = node.querySelector('text').getBBox()
+                if (text.x < box.x || text.x + text.width > box.x + box.width ||
+                    text.y < box.y || text.y + text.height > box.y + box.height) throw Error('system service name')
+            }
+            for (const zone of graph.querySelectorAll('.sys-zone')) {
+                const box = zone.querySelector('rect').getBBox(), text = zone.querySelector('text').getBBox()
+                if (text.x < box.x + 8 || text.x + text.width > box.x + box.width) throw Error('system boundary name')
+            }
+            for (const edge of graph.querySelectorAll('.flow-edge')) {
+                const dashed = getComputedStyle(edge.querySelector('.route')).strokeDasharray !== 'none'
+                if (dashed !== (edge.dataset.kind === 'response')) throw Error('system line style')
+            }
+        }
+    }""")
+    frame.locator('#find-open').click()
+    frame.locator('#find-box input').fill("失効を通知")
+    frame.locator('.find-list [data-hit]').first.wait_for()
+    require(frame.locator('.find-list [data-hit]').count() == 1, "system search")
+    page.keyboard.press("Enter")
+    require(viewer.locator('.find-hit').is_visible(), "system search result")
+    page.keyboard.press("Escape")
+
+
+def check_system_print(page):
+    page.frames[1].evaluate("""() => {
+        for (const viewer of document.querySelectorAll('.viewer:has(.system)')) {
+            const svg = viewer.querySelector('.system').getBoundingClientRect()
+            const list = viewer.querySelector('.changes').getBoundingClientRect()
+            const hint = viewer.querySelector('figure>p')
+            if (!svg.height || list.top < svg.bottom || !hint.offsetHeight ||
+                svg.right > viewer.getBoundingClientRect().right + 1) throw Error('system print')
+        }
+    }""")
+
+
+def check_full_screen(browser, folder):
+    doc = dict(version=1, id="full", title="構成", summary=dict(title="概要", text="検証用"), pages=dict(
+        first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
+        second=dict(label="全体", blocks=[{"diagram": dict(id="system-all", system=dense_system())}])))
+    path = folder / "full.html"
+    path.write_text(render(doc), encoding="utf8")
+    with browser.new_page(offline=True, viewport=dict(width=1920, height=1080)) as page:
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(path.as_uri())
+        route = "() => [...document.querySelectorAll('#fig-system-all-edge0,#fig-system-all-edge9')].map(p => p.getAttribute('d'))"
+        before = page.evaluate(route)
+        page.goto(path.as_uri() + "#diagrams/item/system-all/dark")
+        page.reload()
+        viewer = page.locator('.viewer.expanded')
+        require(viewer.get_attribute("data-diagram") == "system-all", "system full screen")
+        require(len(before) == 2 and page.evaluate(route) == before, "system full screen routes")
+        viewer.locator('.changes li').first.click()
+        require(viewer.locator('.flow-edge.linked').count() == 2 and not errors, f"system full screen {errors}")
+    print("system full screen ok")
+
+
 def check_print_resize(page):
     frame = page.frames[1]
     frame.evaluate("""async () => {
@@ -503,6 +621,8 @@ def verify_browser():
                         check_boxplot(page)
                         check_formulas(page)
                         check_code(page)
+                    if path.stem.startswith("preview-g02-"):
+                        check_system(page)
                     if path.stem.startswith("preview-g03-"):
                         check_table_resize(page)
                         require(not errors, f"{path.stem}: {errors}")
@@ -510,6 +630,7 @@ def verify_browser():
                     page.wait_for_function("JSON.parse(document.querySelector('pre').textContent).print !== null")
                     printed = json.loads(page.locator("pre").text_content())["print"]
                     if path.stem.startswith("preview-g02-"):
+                        check_system_print(page)
                         check_print_resize(page)
                     if path.stem.startswith("preview-g01-"):
                         page.frames[1].evaluate("""() => {
@@ -556,5 +677,6 @@ def verify_browser():
                         require(line.is_visible() and ink, "code print")
                     require(printed == sections and not errors, f"{path.stem}: {printed}, {errors}")
                     print(path.stem, "ok")
+            check_full_screen(browser, Path(tmp))
         finally:
             browser.close()

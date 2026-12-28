@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8','1.11.9'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8','1.11.9','1.11.10'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -194,12 +194,21 @@ async function measure(window) {
           const columns = [...figure.querySelectorAll('.actor')].map(n=>n.getBoundingClientRect())
           if (columns.length && columns.at(-1).right-columns[0].left < frame.clientWidth*.7)
             failures.push('fullscreen actors too close')
-          if (marks.length>=5 && height < frame.clientHeight*.72) failures.push('fullscreen drawing height')
+          const system = frame.querySelector('.system')
+          if (!system && marks.length>=5 && height < frame.clientHeight*.72) failures.push('fullscreen drawing height')
           if (frame.scrollWidth>frame.clientWidth+1 || frame.scrollHeight>frame.clientHeight+1)
             failures.push('fullscreen clipping')
           const label = frame.querySelector('.flow-node text, .message text')
           if (parseFloat(window.getComputedStyle(label).fontSize)*label.getScreenCTM().a > 18.1)
             failures.push('fullscreen type')
+          if (system) {
+            const box = system.getBoundingClientRect()
+            const list = figure.querySelector('.changes')
+            if (box.width < frame.clientWidth*.9 && box.height < frame.clientHeight*.9 &&
+                parseFloat(window.getComputedStyle(label).fontSize)*label.getScreenCTM().a < 14)
+              failures.push('fullscreen system size')
+            if (list.clientHeight < 100) failures.push('fullscreen connection list')
+          }
         }
         viewer.classList.remove('expanded')
       }
@@ -213,7 +222,10 @@ async function measure(window) {
         if (tree && (!visible(tree) || tree.parentElement.scrollHeight>tree.parentElement.clientHeight+1 || tree.parentElement.scrollWidth>tree.parentElement.clientWidth+1)) failures.push('tree overview')
         if (precise && tree) {
           const list = viewer.querySelector('.changes')
-          checkDrawing(tree, (list || tree.parentElement).getBoundingClientRect().top, 8)
+          const stacked = tree.hasAttribute('data-wide')
+          if (stacked && (list.getBoundingClientRect().top < tree.getBoundingClientRect().bottom ||
+              list.clientHeight < 100)) failures.push('connection list below')
+          checkDrawing(tree, (list && !stacked ? list : tree.parentElement).getBoundingClientRect().top, 8)
           if (tree.hasAttribute('data-tree') && [...tree.querySelectorAll('.route')].some(route => {
             const end = route.getTotalLength()
             return Math.abs(route.getPointAtLength(end).x - route.getPointAtLength(end-8).x) > .1
@@ -265,7 +277,8 @@ async function measure(window) {
       const frame = svg.parentElement
       if (frame.scrollWidth > frame.clientWidth + 1) failures.push(section + ' diagram overflow')
       const caption = frame.closest('figure').querySelector('figcaption')
-      if (svg.matches('.flow') && caption.getBoundingClientRect().top - frame.getBoundingClientRect().bottom > 40)
+      const last = svg.hasAttribute('data-wide') ? frame.nextElementSibling : frame
+      if (svg.matches('.flow') && caption.getBoundingClientRect().top - last.getBoundingClientRect().bottom > 40)
         failures.push(section + ' flow caption gap')
     }
     if (['1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable) {
@@ -302,7 +315,7 @@ async function measure(window) {
       const lines = [...range.getClientRects()]
       if (lines.length && lines.at(-1).top - lines[0].top > 8) failures.push(section + ' short last line: ' + node.data.slice(-10))
     }
-    for (const graph of panel.querySelectorAll('.network')) {
+    for (const graph of panel.querySelectorAll('.network,.system')) {
       const nodes = [...graph.querySelectorAll('.flow-node rect')].map(rect => rect.getBBox())
       for (const edge of graph.querySelectorAll('.flow-edge')) {
         const route = edge.querySelector('.route')

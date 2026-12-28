@@ -42,7 +42,7 @@ Windows の PowerShell では python3 -B を py -3 -X utf8 -B に置き換える
 
 - 任意項目、評価結果、集計値、考察には[基本項目と評価データ](references/input-format.md)を使う。
 - 画像・スクリーンショット、タブ、カード、表、出典、手順などを配置するときは[章の構成と見せ方](references/layouts.md)を読む。
-- グラフや処理図を扱うときは[汎用グラフ](references/charts.md)、[フロー図とシーケンス図](references/diagrams.md)の該当する方を読む。両方ある場合は両方読む。
+- グラフや処理図を扱うときは[汎用グラフ](references/charts.md)、[フロー図、シーケンス図、システム構成図](references/diagrams.md)の該当する方を読む。両方ある場合は両方読む。
 - CSV、Excel、Markdown、または inspect が conversion_required を返した HTML には[変換手順](references/conversion.md)を使う。元資料と照合してから別名で作成する。
 - Shiryo 自身を紹介するときは[紹介資料の作例と構成](references/introduction.md)を確認する。
 
