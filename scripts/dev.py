@@ -49,7 +49,7 @@ def prepare(change, write, verify=False):
     if not (write or verify):
         return
     branch = git("branch", "--show-current")
-    require(branch and branch not in ("main", "master"), "use a work branch")
+    require(branch, "check out a branch first")
     require(not git("status", "--porcelain"), "commit pending work before preparing a release")
     require(git("merge-base", "origin/main", "HEAD") == git("rev-parse", "origin/main"),
             "include the latest origin/main first")

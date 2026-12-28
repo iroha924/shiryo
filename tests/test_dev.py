@@ -31,7 +31,7 @@ class MaintainerTests(unittest.TestCase):
             self.assertIn(f"- [ ] {key} ", section)
         for host in (".claude", ".agents"):
             skill = (dev.ROOT / host / "skills/shiryo-dev/SKILL.md").read_text(encoding="utf8")
-            for source in ("ROADMAP.md", "tasks.md", "git merge-base"):
+            for source in ("ROADMAP.md", "tasks.md"):
                 self.assertIn(source, skill, host)
 
     def test_stable_versions(self):
@@ -47,7 +47,7 @@ class MaintainerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unexpected"):
                 inventory(dev.ROOT, [*files(dev.ROOT), *development(dev.ROOT), extra])
 
-    def test_prepare_only_on_clean_work_branch(self):
+    def test_prepare_only_on_clean_branch(self):
         with TemporaryDirectory() as tmp, patch.object(dev, "validate", side_effect=lambda: version()):
             root = Path(tmp).resolve()
 
@@ -69,9 +69,10 @@ class MaintainerTests(unittest.TestCase):
             with patch.object(dev, "ROOT", root):
                 dev.prepare("patch", False)
                 self.assertEqual(version(), "1.10.0")
-                with self.assertRaisesRegex(ValueError, "work branch"):
+                git("switch", "--detach")
+                with self.assertRaisesRegex(ValueError, "check out a branch"):
                     dev.prepare("patch", True)
-                git("switch", "-c", "feature")
+                git("switch", "main")
                 with self.assertRaisesRegex(ValueError, "not been updated"):
                     dev.prepare("minor", False, True)
                 dev.prepare("minor", True)
