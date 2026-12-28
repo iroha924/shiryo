@@ -5,7 +5,7 @@
 <a id="handoff"></a>
 ## 次に着手する作業
 
-次の作業は [C02-2](#c02) ER図。顧客と注文の例で、両端の多重度と外部キーの参照先をどう確認するか、まず設計案を示す。実装は未承認。中断した作業があれば [進行中・保留の表](#progress) と依頼を照合してから再開する。
+次の作業は [C02-3](#c02) ガントチャート。同日に終わる作業、逆転した日付、循環する依存関係の例で、問題のある作業をどう特定するか、まず設計案を示す。実装は未承認。中断した作業があれば [進行中・保留の表](#progress) と依頼を照合してから再開する。
 
 ### Claude Code・Codex に渡す依頼例
 
@@ -13,14 +13,14 @@
 
 ### 再開する場所
 
-- 次の起点は C02-1 の実装 `b82b87b` を含む `feat/c02-system`。[両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc02-system) を確認する。`main` への統合と配布は未承認。統合後は最新の `main` を起点にする。
-- `git status -sb` と `git branch -vv` で変更と追跡先を調べ、`git ls-remote origin refs/heads/main` の結果と手元の `main` を照合する。`git merge-base --is-ancestor b82b87b HEAD` が成功しない場合は未統合や履歴の変更を調べ、古い状態で実装を始めない。[Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順を参照。
-- 配布版 1.12.0 で追加するのは [ウォーターフォール](https://github.com/iroha924/shiryo/actions/runs/52279865967)、[バブルチャート](https://github.com/iroha924/shiryo/actions/runs/52282032506)、サンキー図。その HTML の生成形式は 1.11.9。C02-1 は配布前で、生成形式は 1.11.10。C02-2 以降と 1.12 の AI 評価は未実装。
+- 次の起点は C02-2 の実装 `e98c50b` を含む最新の `main`。統合後は個別の作業ブランチを必要としない。
+- `git status -sb` と `git branch -vv` で変更と追跡先を調べ、`git ls-remote origin refs/heads/main` の結果と手元の `main` を照合する。`git merge-base --is-ancestor e98c50b main` が成功しない場合は未統合や履歴の変更を調べ、古い状態で実装を始めない。[Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順を参照。
+- 配布版 1.13.0 で追加するのはシステム構成図と ER 図、既存の図の選択の修正。HTML の生成形式は 1.11.10。C02-3 以降と、ロードマップの 1.12 で予定した AI 評価は未実装。版番号は計画上の区切りと一致しない。
 
 ### 最初に確かめること
 
 1. [設計判断の基準](ROADMAP.md#設計判断の基準) と [全版で守ること](ROADMAP.md#全版で守ること)、[C02 の作例](#c02)、[既存の図の入力と操作](plugin/skills/report/references/diagrams.md) を読む。
-2. [システム構成図](plugin/scripts/render/system.py) は id で接続先を照合し、線ごとに通り道を分ける。C02-2 で表と列の参照をどう照合し、線の配置や[選択の処理](plugin/assets/scripts/system.js)をどこまで共有するか、[判断記録](#c02-decisions) と [検査](tests/test_system.py) を読んで決める。
+2. [システム構成図](plugin/scripts/render/system.py) と [ER 図](plugin/scripts/render/er.py) は [線の配置](plugin/scripts/render/routes.py) と [選択の処理](plugin/assets/scripts/routes.js) を共有する。C02-3 は横軸が日付なので、依存関係の線と選択をどこまで共有できるか、[判断記録](#c02-decisions) を読んで決める。
 3. 実装に入る前に、読者の問い、起点、変更案と対象外、判断が必要な点、検査方法を示す。今回の統合と配布の承認は次の機能には引き継がない。
 
 ## 開発環境と配布
@@ -211,7 +211,7 @@
 
 - [x] C02-1 システム構成図でサービス、境界、通信方向を示す。
   - 同じ名前のサービスを社内・社外に置き、要求と応答の向き、境界を越える接続、存在しない接続先を区別する。
-- [ ] C02-2 ER図で主キー、外部キー、関連の多重度を示す。
+- [x] C02-2 ER図で主キー、外部キー、関連の多重度を示す。
   - 顧客1人に注文0〜複数件の例で、両端の多重度と参照先を確認する。参照先の列がない場合も試す。
 - [ ] C02-3 ガントチャートで期間、進捗、依存関係を表示し、逆転日付と循環を検出する。
   - 同日開始・終了の作業、終了日が開始日より早い作業、A→B→Aの循環で、問題のある作業を特定できるか確かめる。
@@ -458,6 +458,8 @@
 | 2026-12-28 | C01-6 | 実装前は size と points が未対応で失敗。実装後は90テスト、旧作例7件と生成形式 1.11.7 の照合に成功。両テーマで面積比、中心と外周のクリック、近接点のキー操作、検索、印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc01-bubble) で追跡。Windows 実機、両 CLI の自然文入力と紙への印刷は未検証 |
 | 2026-12-28 | C01-7 | 実装前は stages と links が未対応で失敗。実装後は94テスト、旧作例7件、生成形式 1.11.8 の照合に成功。両テーマで帯の幅と元表、流量0と微小値の選択、理由の検索、36経路と印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc01-sankey) で追跡。Windows 実機、両 CLI の自然文入力と紙への印刷は未検証 |
 | 2026-12-28 | C02-1 | 実装前は system が未知の項目として失敗。実装後は100テスト、旧作例7件、生成形式 1.11.9 のハッシュ照合に成功。両テーマの7サイズで、同名サービスの区別、要求と応答の組、選択と解除、検索、全画面、拡大とドラッグ、印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc02-system) で追跡。Codex は利用できず、差分は Claude Code の別の会話でレビューした。Windows 実機、両 CLI の自然文入力と紙への印刷は未検証 |
+| 2026-12-28 | 図の選択の修正 | 修正前は、固定した説明からノードへ選び直しても強調が残り、拡大した図をドラッグすると選択が外れることを確認。修正後は両方の[実操作の検査](scripts/browser.py)と、生成形式 1.11.9 のハッシュ照合に成功 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc02-system) で追跡。1.11.9 以前で作った HTML の動作は変えない |
+| 2026-12-28 | C02-2 | 実装前は er が未知の項目として失敗。実装後は105テスト、旧作例7件の照合に成功。両テーマの7サイズで、参照する列と参照先の列、両端の件数、複合キー、同じ表への参照、選択と解除、検索、全画面、印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc02-system) で追跡。Codex は利用できず、差分は Claude Code の別の会話でレビューした。Windows 実機、両 CLI の自然文入力と紙への印刷は未検証 |
 
 #### 再開地点の選び方
 
@@ -532,3 +534,10 @@
 - 線ごとに接続位置と通り道を分け、離れた境界へは枠の外側を通す。乱数で作った300通りの配置で、線の重なりとサービスの横切りがないことを検査する。
 - 横に広い図は一覧を下に置く。一覧を横に置くと、4境界の図で文字が約7pxまで縮んだため。
 - 差分レビューで、固定した接続からサービスへ選び直せない、拡大すると一覧が消える、縦長の図が印刷でページをまたぐ、ドラッグ後に選択が外れる、名前が単語の途中で改行される、の5件を直した。修正を戻すと失敗する検査を残す。
+
+#### C02-2 ER 図
+
+- 表と列は名前で識別し、外部キーの列と参照先の列を対で指定する。FK の印は関係から付ける。FK を列の側にも書く案は、関係と食い違うため見送った。
+- 読者はスキーマを確認する開発者とし、両端の件数は鳥の足記法、一覧は「0..* : 1」と書く。最初は「顧客1件につき注文は0件以上」と文章で示したが、実務の資料としては説明的すぎるため置き換えた。
+- 参照先が主キーかどうかと型の一致は検査しない。主キー以外の一意な列への参照や、型名の書き方の違いを誤りにしてしまうため。
+- 表は最大3列に自動で配置し、関係の近い表を寄せる。座標を指定する案は、表を足すたびに重なりの調整が要るため見送った。線の配置はシステム構成図と共有する。
