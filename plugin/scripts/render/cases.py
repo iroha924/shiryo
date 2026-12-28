@@ -1,4 +1,5 @@
 """Every judged question with its answers. Listed cases must agree with the published totals."""
+import re
 import unicodedata
 from html import escape
 
@@ -49,6 +50,16 @@ def compared(data, evaluation):
 
 def squeeze(value):
     return "".join(unicodedata.normalize("NFKC", value).split())
+
+
+# Everyday answers and small numbers appear in any report and identify nothing.
+COMMON = set("はい いいえ 可 不可 可能 不可能 あり なし 有り 無し 有 無 正答 誤答 正解 不正解 正しい 誤り 一致 不一致 不明 "
+             "該当なし 未記録 未回答 無回答 回答なし 未判定 除外 非公開 ok ng yes no true false none n/a".split())
+
+
+def telling(value):
+    """Whether a squeezed private text is worth looking for elsewhere."""
+    return len(value) > 1 and value.casefold().rstrip("。.") not in COMMON and not re.fullmatch(r"\d{1,3}", value)
 
 
 def strings(value, path=""):
@@ -106,11 +117,10 @@ def withhold(doc):
         remaining = list(strings(rest))
         for row in private:
             for path, text_ in strings(row):
-                # Short answers such as "はい" appear everywhere and identify nothing.
-                if path in ("/id", "/area") or path.endswith("/verdict") or len(text_) < 8:
+                if path in ("/id", "/area") or path.endswith("/verdict") or not telling(text_):
                     continue
                 for place, body in remaining:
-                    require(text_ not in body, f"case {row['id']}: 非公開にした{path}と同じ文が {place} に残っています")
+                    require(text_.casefold() not in body.casefold(), f"case {row['id']}: 非公開にした{path}と同じ文が {place} に残っています")
     return result
 
 
@@ -123,9 +133,13 @@ def check_withheld(item, methods):
         text(item["area"], 24)
 
 
+def size(rows):
+    """Withheld groups stand for several cases."""
+    return sum(row.get("count", 1) for row in rows)
+
+
 def tally(rows, method):
-    verdicts = [row["results"][method]["verdict"] for row in rows]
-    return {key: verdicts.count(key) for key in VERDICTS}
+    return {key: size(row for row in rows if row["results"][method]["verdict"] == key) for key in VERDICTS}
 
 
 def reconcile(rows, methods, evaluation, part):
@@ -160,7 +174,7 @@ def value(obj, key):
     return escape(obj[key]) if key in obj else MISSING
 
 
-def cases(data, evaluation=None, drill=False):
+def cases(data, evaluation=None, drill=False, limited=False):
     fields(data, "rows", "methods scope total withheld")
     methods, linked = compared(data, evaluation)
     rows = array(data["rows"], 0 if "withheld" in data else 1, 1000)
@@ -169,8 +183,10 @@ def cases(data, evaluation=None, drill=False):
     for item in array(data.get("withheld", []), 1 if "withheld" in data else 0, 1000):
         check_withheld(item, methods)
         hidden = dict(results=[dict(verdict=key) for key in item["verdicts"]], **({"area": item["area"]} if "area" in item else {}))
-        everything += [hidden] * item["count"]
-    withheld = len(everything) - len(rows)
+        everything.append(dict(hidden, count=item["count"]))
+    number = size(everything)
+    withheld = number - len(rows)
+    require(not limited or number <= 1000, f"質問は、非公開を含めて1000問までです（{number}問）")
     scope = data.get("scope", "all")
     require(scope in ("all", "part"), "cases scope must be all or part")
     part = scope == "part"
@@ -180,11 +196,11 @@ def cases(data, evaluation=None, drill=False):
         total = sum(row[1] for row in evaluation["rows"])
     elif part:
         total = data["total"]
-        count(total, len(everything)+1)
-    scale = f"{total}問中{len(everything)}問を掲載" if part else f"全{len(everything)}問"
+        count(total, number+1)
+    scale = f"{total}問中{number}問を掲載" if part else f"全{number}問"
     if part and linked and any(result["verdict"] in ("pending", "excluded") for row in everything for result in row["results"]):
         # The published denominator holds judged cases only, so this list is not a fraction of it.
-        scale = f"{len(everything)}問を掲載（集計の母数は{total}問）"
+        scale = f"{number}問を掲載（集計の母数は{total}問）"
     if withheld:
         scale += f"（うち非公開{withheld}問）"
     counts = []

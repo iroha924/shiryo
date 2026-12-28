@@ -1,0 +1,3 @@
+.case-finding .case-head{display:grid!important}
+.case-finding .case-empty{display:none}
+#report .case-body .outside-note{margin:4px 0 12px;color:var(--rust);font-size:.88rem;font-weight:700}

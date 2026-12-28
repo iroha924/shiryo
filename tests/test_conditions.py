@@ -54,6 +54,21 @@ class ConditionTests(unittest.TestCase):
             self.assertIn(part, closed)
         self.assertNotIn("正解表", closed)
 
+    def test_time_offsets(self):
+        def dated(at):
+            doc = report()
+            doc["evaluation"]["conditions"][0]["at"] = at
+            return doc
+        for zone in ("", "Z", "+00:00", "+09:00", "-03:30", "+05:45", "+23:59"):
+            with self.subTest(zone=zone):
+                self.assertIn("2026-01-01 12:00", render(dated("2026-01-01T12:00"+zone)))
+        for zone in ("+09:60", "+01:99", "-00:75", "+24:00"):
+            with self.subTest(zone=zone), self.assertRaisesRegex(ValueError, "conditions 1 at"):
+                render(dated("2026-01-01T12:00"+zone))
+        # Reports made before the offset was checked still open.
+        old = dated("2026-01-01T12:00+09:60")
+        self.assertEqual(load_report(render(old, "1.11.16")), old)
+
     def test_block(self):
         run = dict(FULL, name="1回目", model="<b>m</b>")
         doc = report(pages=dict(trial=dict(label="条件", blocks=[{"conditions": [run]}])))

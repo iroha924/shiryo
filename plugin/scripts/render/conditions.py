@@ -12,17 +12,19 @@ WHEN = re.compile(r"(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d(?::\d\d)?)(Z|[+-]\d\d:\d\d)?
 MISSING = "未記録"
 
 
-def when(value):
+def when(value, strict=False):
     match = WHEN.fullmatch(value) if isinstance(value, str) else None
     require(match, "expected YYYY-MM-DD or YYYY-MM-DDTHH:MM with an optional offset")
     day, time, zone = match.groups()
     datetime.fromisoformat(value.replace("Z", "+00:00"))
+    # Python accepts offsets such as +09:60, which reports made before 1.11.17 may hold.
+    require(not strict or not zone or zone == "Z" or (int(zone[1:3]) < 24 and int(zone[4:]) < 60), "expected an offset from -23:59 to +23:59")
     return day+(f" {time}" if time else "")+(f"（{'UTC' if zone == 'Z' else zone}）" if zone else "")
 
 
-def show(key, value):
+def show(key, value, strict=False):
     if key == "at":
-        return when(value)
+        return when(value, strict)
     if key == "temperature":
         require(type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 100, "expected a number from 0 to 100")
         return str(value)
@@ -43,7 +45,7 @@ def compare(key, first, second):
     return "同じ" if first == second else "違う"
 
 
-def conditions(runs, methods=None):
+def conditions(runs, methods=None, strict=False):
     """Runs follow the order of the compared methods, or carry their own names in a free page."""
     array(runs, *((2, 2) if methods else (1, 2)))
     shown = []
@@ -53,7 +55,7 @@ def conditions(runs, methods=None):
         for key in LABELS:
             if key in run:
                 try:
-                    values[key] = show(key, run[key])
+                    values[key] = show(key, run[key], strict)
                 except ValueError as error:
                     raise ValueError(f"conditions {i} {key}: {error}") from None
         shown.append(values)

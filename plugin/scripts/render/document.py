@@ -21,8 +21,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.16"
-RESUME = (GENERATOR,)
+GENERATOR = "1.11.17"
+REVIEWED = (GENERATOR,)
+RESUME = ("1.11.16",) + REVIEWED
 WITHHELD = ("1.11.15",) + RESUME
 CASES = ("1.11.14",) + WITHHELD
 CONDITIONS = STEADY_TABS = ("1.11.13",) + CASES
@@ -78,7 +79,7 @@ def prose(value, facts, accent=False):
     return result
 
 
-def summary(doc, facts, guide=False, navigation=""):
+def summary(doc, facts, guide=False, navigation="", strict=False):
     data = doc["summary"]
     content = f'<h2>{prose(data["title"], facts, True)}</h2><p>{prose(data["text"], facts)}</p>'
     html = asset("templates/hero.html").replace("{content}", content)
@@ -93,7 +94,7 @@ def summary(doc, facts, guide=False, navigation=""):
                  f'<div><dt>正答数</dt><dd>{counts[1]} <small>/ {size}問</small></dd></div>'
                  f'<div><dt>誤答数</dt><dd>{facts["errors"]} <small>問</small></dd></div></dl>')
         if "conditions" in doc["evaluation"]:
-            html += conditions(doc["evaluation"]["conditions"], methods)
+            html += conditions(doc["evaluation"]["conditions"], methods, strict)
         boxes.append(f'<section class="box"><h2>{ICONS[1]}正答率の比較</h2>{bars(methods,counts,size)}</section>')
     if data.get("items"):
         items = "".join(f"<li><b>{prose(k,facts)}</b><small>{prose(v,facts)}</small></li>"
@@ -252,7 +253,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             cards = link_summary(cards, doc.get("pages", {}))
         navigation = panels("cards", cards, destinations - {"summary"} if interactive else None)
     guide = generator in VIEWERS and not facts
-    intro = summary(doc, facts, guide, navigation if guide else "")
+    intro = summary(doc, facts, guide, navigation if guide else "", generator in REVIEWED)
     if not guide:
         intro += navigation
     pages = [("summary", "要約", 0, intro)]
@@ -273,9 +274,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         for page in doc.get("pages", {}).values() for block in page["blocks"]), "withheld requires generator 1.11.15 or later")
     extras = {}
     if generator in CONDITIONS:
-        extras["conditions"] = conditions
+        extras["conditions"] = partial(conditions, strict=generator in REVIEWED)
     if generator in CASES:
-        extras["cases"] = partial(cases, evaluation=doc.get("evaluation"), drill=generator in WITHHELD)
+        extras["cases"] = partial(cases, evaluation=doc.get("evaluation"), drill=generator in WITHHELD, limited=generator in REVIEWED)
     diagram_ids = set()
 
     def inline_diagram(data):
@@ -577,6 +578,14 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     require(drill.count(old) == 1, "unexpected drill runtime")
                     drill = drill.replace(old, "shown?'のうち、この資料に載っている'+shown+'問'+"
                                           "(shown+countCases(data.methods[method],kind,name).hidden===total?'（ほか'+(total-shown)+'問は非公開）':''):'')")
+                if generator in REVIEWED:
+                    for old, new in {
+                        # A search only looks at other chapters; the reader is still following the mark.
+                        "if(origin && tabs[chapter]": "if(origin && !report.dataset.finding && tabs[chapter]",
+                        "  hideTip()\n  clearSelection()\n": "  report.dispatchEvent(new Event('shiryo-leave'))\n  hideTip()\n  clearSelection()\n",
+                    }.items():
+                        require(drill.count(old) == 1, "unexpected drill runtime")
+                        drill = drill.replace(old, new)
                 js += drill
                 extra += asset("styles/drill.css")
             for old, new in {
@@ -586,13 +595,40 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 "   if(p.matches('details:not([open])')){\n":
                     "   if(p.matches('.case[hidden]')){\n"
                     "    const list=p.closest('.cases')\n"
-                    "    p.hidden=false\n"
+                    "    p.hidden=false\n" + (
+                        "    const mark=document.createElement('p')\n"
+                        "    mark.className='outside-note'\n"
+                        "    mark.textContent='絞り込みの対象外（検索で見つかった質問）'\n"
+                        "    p.querySelector('.case-body').prepend(mark)\n"
+                        "    p.classList.add('case-outside')\n"
+                        "    list.classList.add('case-finding')\n"
+                        "    actions.push(()=>{mark.remove();p.classList.remove('case-outside');list.classList.remove('case-finding')})\n"
+                        if generator in REVIEWED else "") +
                     "    actions.push(()=>list.dispatchEvent(new Event('shiryo-filter')))\n"
                     "   }\n"
                     "   if(p.matches('details:not([open])')){\n",
             }.items():
                 require(search.count(old) == 1, "unexpected search runtime")
                 search = search.replace(old, new)
+            if generator in REVIEWED:
+                extra += asset("styles/case-outside.css")
+                for old, new in {
+                    "  restoreHit()\n  box.showModal()": "  report.dataset.finding='1'\n  restoreHit()\n  box.showModal()",
+                    "  selectTab(saved.tab,false)\n": "  selectTab(saved.tab,false)\n  delete report.dataset.finding\n",
+                    " addEventListener('hashchange'":
+                        " report.addEventListener('shiryo-leave',()=>{\n"
+                        "  if(!saved)return\n"
+                        "  restoreHit()\n"
+                        "  delete report.dataset.finding\n"
+                        "  saved=null\n"
+                        "  hits=[]\n"
+                        "  query.value=term=''\n"
+                        "  list.replaceChildren()\n"
+                        " })\n"
+                        " addEventListener('hashchange'",
+                }.items():
+                    require(search.count(old) == 1, "unexpected search runtime")
+                    search = search.replace(old, new)
         if has_math:
             extra += asset("styles/formulas.css")
             js += "\n" + asset("scripts/formulas.js")

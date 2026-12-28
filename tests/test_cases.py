@@ -208,6 +208,45 @@ class CaseTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"SECRET-ID.*{key}"):
                 execute("create", key, doc)
 
+    def test_short_private_text_elsewhere(self):
+        execute = self.files()
+        good = case("a", "wrong", "correct")
+        for i, (answer, note, stops) in enumerate((
+                ("架空顧客甲号", "対象は架空顧客甲号です", True), ("架空顧客甲一号", "対象は架空顧客甲一号です", True),
+                ("架空顧客甲乙一号", "対象は架空顧客甲乙一号です", True), ("架空 甲号", "対象は架空甲　号です", True), ("甲", "甲乙", False),
+                ("架空顧客甲号", "対象は別の顧客です", False), ("はい", "はい、と答えた", False), ("ＯＫ", "ok", False), ("120", "120問", False), ("0120", "番号は0120", True))):
+            secret = dict(id="S", question="秘密の質問の文面です", private=True, results=[dict(verdict="wrong", answer=answer), dict(verdict="wrong")])
+            doc = report([good, secret], methods=["x", "y"])
+            open_ = {**secret, "private": False}
+            before = report([good, open_], methods=["x", "y"])
+            before["note"] = doc["note"] = note
+            change = dict(id="cases", changes=dict(pages=doc["pages"]))
+            original = execute("create", f"open{i}", before)
+            with self.subTest(answer=answer, note=note):
+                if stops:
+                    for args in (("create", f"new{i}", doc), ("update", f"later{i}", change, original)):
+                        with self.assertRaisesRegex(ValueError, "case S.*answer.*note"):
+                            execute(*args)
+                else:
+                    for args in (("create", f"new{i}", doc), ("update", f"later{i}", change, original)):
+                        self.assertIn("うち非公開1問", execute(*args).read_text(encoding="utf8"))
+
+    def test_private_cases_count_toward_the_limit(self):
+        execute = self.files()
+        rows = lambda n, **more: [dict(case(f"q{i}", "wrong"), **more) for i in range(n)]
+        full = report(rows(999) + [dict(case("s", "wrong"), private=True)], methods=["x"])
+        output = execute("create", "full", full)
+        self.assertIn("全1000問（うち非公開1問）", plain(output.read_text(encoding="utf8")))
+        blocks = deepcopy(load_report(output.read_text(encoding="utf8"))["pages"]["cases"]["blocks"])
+        blocks[0]["cases"]["rows"].append(case("one-more", "wrong"))
+        with self.assertRaisesRegex(ValueError, "1000"):
+            execute("update", "over", dict(id="cases", changes=dict(pages=dict(cases=dict(blocks=blocks)))), output)
+        with self.assertRaisesRegex(ValueError, "1000"):
+            execute("create", "hidden", report(rows(1001, private=True), methods=["x"]))
+        # A report that was made before the limit covered private cases still opens.
+        old = report([], methods=["x"], withheld=[dict(verdicts=["wrong"], count=1001)])
+        self.assertEqual(load_report(render(old, "1.11.16")), old)
+
     def test_private_mistakes(self):
         execute = self.files()
         good = case("a", "wrong", "correct")
@@ -234,6 +273,8 @@ class CaseTests(unittest.TestCase):
         linked["pages"]["cases"]["blocks"].append({"diagram": dict(id="old-map", mindmap=mindmap())})
         self.assertEqual(hashlib.sha256(render(linked, "1.11.15").encode()).hexdigest(),
                          "7556ced6771d973585ddc99e90151a5ef4c95e2fb20d4474803fd89e3fdc139a")
+        self.assertEqual(hashlib.sha256(render(linked, "1.11.16").encode()).hexdigest(),
+                         "f8273155c8e0c84cee1856c5debfb5a6e8ee334cd95f7e5c4f23a63a5e025753")
         with self.assertRaisesRegex(ValueError, "1.11.15"):
             render(report([case("a", "correct")], methods=["x"], withheld=[dict(verdicts=["wrong"], count=1)]), "1.11.14")
         with self.assertRaisesRegex(ValueError, "1.11.14"):

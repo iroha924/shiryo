@@ -1520,6 +1520,59 @@ def check_drill(browser, folder):
         page.wait_for_function("document.querySelector('pre').textContent !== '検査中'", timeout=30000)
         failures = [screen["failures"] for screen in json.loads(page.locator("pre").text_content())["screens"]]
         require(failures and not any(failures), f"check page {failures}")
+        # The page-wide search marks a question outside the filter, and Escape brings the list and its origin back.
+        def find(word):
+            page.keyboard.press("ControlOrMeta+k")
+            page.locator("#find-box input").fill(word)
+            page.locator(".find-list [data-hit]").first.click()
+
+        def listed():
+            return [shown(), page.locator(".case-tools output").inner_text(), page.locator(".case-origin").is_visible(),
+                    page.locator(".case-origin p").text_content(), page.locator(".case-empty").is_visible(), page.locator(".case-head").is_visible(),
+                    page.locator("[data-pick=area]").input_value(), page.locator("[data-pick=verdict]").input_value(), page.locator(".case-tools input").input_value()]
+
+        page.goto(full)
+        page.locator("[role=tab][data-section=cases]").click()
+        page.locator("[data-pick=area]").select_option("A")
+        page.locator("[role=tab][data-section=graphs]").click()
+        mark = page.locator(".pie [data-tip=C]")
+        mark.scroll_into_view_if_needed()
+        y = page.evaluate("scrollY")
+        mark.press("Enter")
+        before, outside = listed(), page.locator(".case-outside")
+        require(before[0] == ["C-2"] and before[2], f"origin {before}")
+        for word in ("A0", "本文"):
+            find(word)
+            if word == "A0":
+                require(outside.count() == 1 and outside.get_attribute("data-id") == "A-0"
+                        and outside.get_by_text("絞り込みの対象外").is_visible(), "outside mark")
+                page.locator("#find-nav button").nth(2).click()
+                page.locator("#find-nav button").nth(1).click()
+                require(outside.count() == 1, "outside mark after moving between hits")
+            page.keyboard.press("Escape")
+            require(listed() == before and not outside.count(), f"search {word}: {listed()}")
+        page.locator(".case-origin button").click()
+        require(chapter() == "graphs" and page.evaluate("scrollY") == y and mark.evaluate("el => el === document.activeElement")
+                and page.locator("[data-pick=area]").input_value() == "A", "return after searching")
+        # An empty list keeps quiet while the search shows a question in it.
+        page.locator("[role=tab][data-section=cases]").click()
+        page.locator(".case-tools input").fill("ありえない語")
+        before = listed()
+        find("A0")
+        require(outside.is_visible() and not page.locator(".case-empty").is_visible() and page.locator(".case-head").is_visible(), "hit in an empty list")
+        page.keyboard.press("Escape")
+        require(listed() == before and before[4], "empty list after searching")
+        # Following a mark or a tab while searching ends the search there.
+        find("本文")
+        page.locator(".stats .drill").nth(1).click()
+        require(page.locator("#find-nav").is_hidden() and page.locator(".case-origin").is_visible(), "mark while searching")
+        page.locator(".case-origin button").click()
+        require(chapter() == "summary", "return to the searched chapter")
+        page.locator(".stats .drill").nth(1).click()
+        find("本文")
+        page.locator("[role=tab][data-section=graphs]").click()
+        page.locator("[role=tab][data-section=cases]").click()
+        require(not page.locator(".case-origin").is_visible(), "origin after choosing another chapter")
         # Lists that leave questions out say so instead of looking complete.
         page.goto(write("part", dict(scope="part", rows=[row for row in rows if row["id"] == "A-5"])))
         page.locator(".stats .drill").nth(1).click()
@@ -1570,6 +1623,22 @@ def check_drill(browser, folder):
         require(page.locator(".readout:not([hidden])").count() == 1, "unrelated evaluation pins")
         require(not errors, f"drill {errors}")
     print("drill ok")
+
+
+def check_map_names(browser, folder):
+    """A separator inside a name does not turn siblings into parent and child."""
+    root = dict(name="根", children=[dict(name="A", children=[dict(name="B")]), dict(name="A / B"), dict(name="A / B / C")])
+    doc = dict(version=1, id="names", title="図", summary=dict(title="要約", text="本文"), pages=dict(map=dict(label="図", blocks=[
+        {"diagram": dict(id=f"map{i}", mindmap=dict(title=f"図{i}", description="説明", root=item))} for i, item in enumerate((dict(name="前", children=[dict(name="A")]), root))])))
+    path = folder / "names.html"
+    path.write_text(harness(render(doc), "names"), encoding="utf8")
+    with browser.new_context(offline=True) as context:
+        page = context.new_page()
+        page.goto(path.as_uri())
+        page.wait_for_function("document.querySelector('pre').textContent !== '検査中'", timeout=60000)
+        screens = json.loads(page.locator("pre").text_content())["screens"]
+        require(screens and not any(screen["failures"] for screen in screens), f"map names {screens[:1]}")
+    print("map names ok")
 
 
 def check_resume(browser, folder):
@@ -1984,5 +2053,6 @@ def verify_browser():
             check_cases(browser, Path(tmp))
             check_drill(browser, Path(tmp))
             check_resume(browser, Path(tmp))
+            check_map_names(browser, Path(tmp))
         finally:
             browser.close()

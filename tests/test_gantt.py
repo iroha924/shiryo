@@ -97,6 +97,7 @@ class GanttTests(unittest.TestCase):
             (task(1, after=["spec", "spec"]), r"task 2 \(DB 設計\) after: duplicate"),
             (task(1, after=[["spec"]]), r"task 2 \(DB 設計\) after"),
             (task(1, start="2027-02-30"), r"task 2 \(DB 設計\) start: invalid date 2027-02-30"),
+            (task(1, start="9999-12-01", end="9999-12-02"), r"task 2 \(DB 設計\) end: 9999-11-30"),
             (task(1, start="20270119"), r"task 2 \(DB 設計\) start: invalid date 20270119"),
             (task(1, start=20270119), "invalid date"),
             (task(1, progress=101), r"task 2 \(DB 設計\) progress"),

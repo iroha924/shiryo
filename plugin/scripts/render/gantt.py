@@ -54,6 +54,8 @@ def check(data):
         require(task["id"] not in tasks, f"duplicate task id: {task['id']}")
         tasks[task["id"]] = task
         start, end = (day(task[key], f"{place} {key}") for key in ("start", "end"))
+        # The axis needs the start of the following month.
+        require(end < date(9999, 12, 1), f"{place} end: 9999-11-30 is the last supported date")
         require(start <= end, f"{place} ends {end} before it starts {start}")
         if "progress" in task:
             require(type(task["progress"]) is int and 0 <= task["progress"] <= 100,
@@ -84,6 +86,7 @@ def check(data):
     days = [date.fromisoformat(task[key]) for task in data["tasks"] for key in ("start", "end")]
     if "as_of" in data:
         days.append(day(data["as_of"], "as_of"))
+        require(days[-1] < date(9999, 12, 1), "as_of: 9999-11-30 is the last supported date")
     require((max(days)-min(days)).days < LIMIT, f"expected at most {LIMIT} days from {min(days)} to {max(days)}")
     return min(days), max(days)
 

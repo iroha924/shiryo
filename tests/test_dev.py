@@ -70,7 +70,10 @@ class MaintainerTests(unittest.TestCase):
                 dev.prepare("patch", False)
                 self.assertEqual(version(), "1.10.0")
                 git("switch", "--detach")
-                with self.assertRaisesRegex(ValueError, "check out a branch"):
+                with self.assertRaisesRegex(ValueError, "switch to main"):
+                    dev.prepare("patch", True)
+                git("switch", "-c", "work")
+                with self.assertRaisesRegex(ValueError, "switch to main"):
                     dev.prepare("patch", True)
                 git("switch", "main")
                 with self.assertRaisesRegex(ValueError, "not been updated"):

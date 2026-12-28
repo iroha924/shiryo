@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8','1.11.9','1.11.10','1.11.11','1.11.12','1.11.13','1.11.14','1.11.15','1.11.16'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8','1.11.9','1.11.10','1.11.11','1.11.12','1.11.13','1.11.14','1.11.15','1.11.16','1.11.17'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -338,15 +338,26 @@ async function measure(window) {
         }
       }
     }
+    const maps = (source.pages?.[section]?.blocks || []).map(b=>b.diagram?.mindmap).filter(Boolean)
     for (const node of panel.querySelectorAll('.flow-node')) {
       const mind = node.closest('.mind')
       node.dispatchEvent(mind ? new PointerEvent('pointerenter') : new MouseEvent('click', {bubbles:true}))
       const edges = [...node.closest('.flow').querySelectorAll('.flow-edge')]
+      // Parents come from the input, since names may contain the separator of the spoken path.
+      const parents = []
+      const walk = (item, parent) => {
+        const index = parents.push(parent) - 1
+        for (const child of item.children || []) walk(child, index)
+      }
+      if (mind) walk(maps[[...panel.querySelectorAll('.mind')].indexOf(mind)].root, -1)
+      const above = (index, child) => {
+        for (let i = parents[child]; i >= 0; i = parents[i]) if (i === index) return true
+        return false
+      }
       const linked = edge => {
         if (!mind) return [edge.dataset.from, edge.dataset.to].includes(node.dataset.node)
-        const path = id => node.ownerSVGElement.querySelector('[data-node='+id+']').getAttribute('aria-label') + ' / '
-        const own = path(node.dataset.node), end = path(edge.dataset.to)
-        return end.startsWith(own) && end !== own || own.startsWith(end)
+        const own = Number(node.dataset.node.slice(1)), end = Number(edge.dataset.to.slice(1))
+        return end === own || above(own, end) || above(end, own)
       }
       if (!node.matches(mind ? '.active:not([aria-pressed])' : '.active[aria-pressed=true]') || edges.some(edge => edge.matches('.linked') !== linked(edge))) {
         failures.push('flow ' + node.dataset.node)
