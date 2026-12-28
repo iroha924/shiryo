@@ -148,7 +148,7 @@ def panels(kind, values, destinations=None):
 
 
 def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None,
-          images=False, snippet=None, math_chars=None, page_index=0):
+          images=False, snippet=None, math_chars=None, page_index=0, conditions=None):
     allowed = "heading text note code list table chart source"
     if modern:
         allowed += " cards columns comparison timeline"
@@ -158,11 +158,15 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
         allowed += " image"
     if math_chars is not None:
         allowed += " math paragraph"
+    if conditions:
+        allowed += " conditions"
     fields(item, "", allowed)
     require(len(item) == 1, "one kind per block")
     key, value = next(iter(item.items()))
     if key in ("cards", "columns", "timeline"):
         return panels(key, value, destinations)
+    if key == "conditions":
+        return conditions(value)
     if key == "math":
         return formula(value, "block", math_chars)
     if key == "paragraph":
@@ -232,18 +236,20 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
 
 
 def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False,
-              images=False, snippet=None, math_chars=None, page_index=0):
+              images=False, snippet=None, math_chars=None, page_index=0, conditions=None):
     content = "".join(block(item, modern, destinations, icon, expanded, diagram,
-                            index if tables else None, images, snippet, math_chars, page_index)
+                            index if tables else None, images, snippet, math_chars, page_index, conditions)
                       for index, item in enumerate(page["blocks"]))
     return f'<article class="box content">{content}</article>'
 
 
-def revision_html(entries, themed=False, has_font=False, images=False):
+def revision_html(entries, themed=False, has_font=False, images=False, conditions=False):
     titles = dict(summary="要約", pages="自由タブ", order="表示順", labels="タブ名", discussion="考察",
                   title="タイトル", evaluation="評価", network="フロー図", sequence="シーケンス図",
                   flow="フロー図", scatter="散布図", heat="ヒートマップ", note="補足", source="出典",
                   date="日付", subtitle="副題", items="項目", blocks="本文", text="本文", rows="行")
+    if conditions:
+        titles["conditions"] = "評価条件"
     items = []
     for action, path in entries:
         label = "テーマ" if themed and path == "/theme" else "　›　".join(

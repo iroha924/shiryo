@@ -1,0 +1,27 @@
+.conditions{margin:0 0 22px;padding:0 24px;border:1px solid var(--line);border-radius:16px;background:var(--surface,#fff)}
+.conditions summary{display:flex;align-items:baseline;gap:28px;padding:13px 0;font-size:.95rem;font-weight:400;color:var(--muted)}
+.conditions summary::before{content:'';width:7px;height:7px;margin-right:-16px;flex:none;translate:0 -2px;border:solid var(--rust);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.conditions[open] summary::before{transform:rotate(45deg)}
+.conditions summary::-webkit-details-marker{display:none}
+.conditions summary strong{flex:none;color:var(--ink);font-size:1rem}
+.conditions[open] summary{color:var(--muted)}
+.conditions[open] summary strong{color:var(--rust)}
+.conditions summary>span{display:grid;grid-template-columns:repeat(4,auto);gap:2px 24px;min-width:0}
+.conditions summary span{overflow-wrap:anywhere}
+.conditions summary span b{color:var(--ink)}
+.conditions>div{padding-bottom:16px}
+.conditions table{table-layout:fixed;text-align:left}
+.conditions caption{display:none}
+.conditions th,.conditions td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.conditions :is(th,td):first-child{width:9.5em}
+.conditions tr:has(>:nth-child(4)) :last-child{width:7.5em}
+.conditions td{color:var(--ink)}
+.conditions tbody tr:last-child:not(:hover){background:none}
+.conditions tbody tr:last-child td{font-weight:400}
+.conditions .unrecorded,.conditions tr:has(>:nth-child(4)) td:last-child{color:var(--muted)}
+.conditions .differs td:last-child b{color:var(--rust)}
+.content>.conditions{margin:16px 0}
+@media print{
+.conditions{break-inside:avoid;padding:0;border:0}
+.conditions caption{display:table-caption}
+}

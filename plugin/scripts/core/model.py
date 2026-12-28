@@ -60,7 +60,7 @@ def facts(doc):
 
 def validate_evaluation(doc):
     evaluation = doc["evaluation"]
-    fields(evaluation, "methods rows")
+    fields(evaluation, "methods rows", "conditions")
     names(evaluation["methods"], 2, 2, 32)
     rows = array(evaluation["rows"], 1, 12)
     for row in rows:

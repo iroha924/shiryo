@@ -1255,6 +1255,48 @@ FIGURE_STATE = """el => {
 }"""
 
 
+def check_conditions(browser, folder):
+    """Folded by default, readable without opening, and complete in search and print."""
+    from render.document import asset
+    doc = json.loads(asset("examples/example.json"))
+    first = dict(at="2026-12-20T10:00+09:00", model="long-model-name-" * 8, prompt="faq-v3", method="method" * 33)
+    doc["evaluation"]["conditions"] = [first, dict(at="2026-12-26", model="sample", environment="検証環境ベータ")]
+    doc["pages"] = dict(single=dict(label="単独", blocks=[{"conditions": [dict(first, name="1回目")]}]))
+    path = folder / "conditions.html"
+    path.write_text(render(doc), encoding="utf8")
+    for width in (1440, 1024, 700):
+        with browser.new_context(offline=True, viewport=dict(width=width, height=900)) as context:
+            context.set_default_timeout(8000)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(path.as_uri())
+            box = page.locator("details.conditions").first
+            summary, table = box.locator("summary"), box.locator("table")
+            require(not table.is_visible() and summary.get_by_text("faq-v3").is_visible(), "conditions start folded")
+            lefts = summary.locator("span > span, b").evaluate_all("all => all.map(el => Math.round(el.getBoundingClientRect().left))")
+            require(len(lefts) == 8 and lefts[:4] == lefts[4:], f"condition columns {lefts}")
+            summary.click()
+            require(table.is_visible(), "conditions open by click")
+            fit = "el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth"
+            require(box.evaluate(fit), f"conditions overflow at {width}")
+            summary.press("Enter")
+            require(not table.is_visible(), "conditions close by keyboard")
+            page.keyboard.press("ControlOrMeta+k")
+            page.locator("#find-box input").fill("検証環境ベータ")
+            page.locator("#find-box button", has_text="検証環境ベータ").first.click()
+            require(table.get_by_text("検証環境ベータ").is_visible(), "search opens conditions")
+            page.reload()
+            page.evaluate("dispatchEvent(new Event('beforeprint'))")
+            page.emulate_media(media="print")
+            for item in page.locator("details.conditions").all():
+                require(item.locator("tbody tr").last.is_visible() and not item.locator("summary").is_visible(), "conditions print open")
+            page.emulate_media(media="screen")
+            page.evaluate("dispatchEvent(new Event('afterprint'))")
+            require(not table.is_visible() and not errors, f"conditions after printing {errors}")
+    print("conditions ok")
+
+
 def check_mixed(browser, folder):
     """Every kind of diagram twice, in two chapters: using one must leave all the others alone."""
     from render.document import asset
@@ -1584,5 +1626,6 @@ def verify_browser():
             check_diagram_style(browser, Path(tmp))
             check_full_screen(browser, Path(tmp))
             check_mixed(browser, Path(tmp))
+            check_conditions(browser, Path(tmp))
         finally:
             browser.close()

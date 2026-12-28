@@ -16,11 +16,13 @@ from core import ASSETS
 from render.er import er
 from render.gantt import gantt
 from render.mindmap import mindmap
+from render.conditions import conditions
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.12"
-MINDMAP = (GENERATOR,)
+GENERATOR = "1.11.13"
+CONDITIONS = (GENERATOR,)
+MINDMAP = ("1.11.12",) + CONDITIONS
 GANTT = ("1.11.11",) + MINDMAP
 ROUTED = ("1.11.10",) + GANTT
 SANKEY = ("1.11.9",) + ROUTED
@@ -86,6 +88,8 @@ def summary(doc, facts, guide=False, navigation=""):
                  f'<small>{escape(methods[0])} {facts["baseline"]}</small></div>'
                  f'<div><dt>正答数</dt><dd>{counts[1]} <small>/ {size}問</small></dd></div>'
                  f'<div><dt>誤答数</dt><dd>{facts["errors"]} <small>問</small></dd></div></dl>')
+        if "conditions" in doc["evaluation"]:
+            html += conditions(doc["evaluation"]["conditions"], methods)
         boxes.append(f'<section class="box"><h2>{ICONS[1]}正答率の比較</h2>{bars(methods,counts,size)}</section>')
     if data.get("items"):
         items = "".join(f"<li><b>{prose(k,facts)}</b><small>{prose(v,facts)}</small></li>"
@@ -254,6 +258,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         pages.append(("diagrams", "処理図", 2, diagrams(doc, generator)))
     if "discussion" in doc:
         pages.append(("discussion", "考察", 3, discussion(doc["discussion"], facts)))
+    has_conditions = "conditions" in doc.get("evaluation", {}) or any(
+        isinstance(block, dict) and "conditions" in block for page in doc.get("pages", {}).values() for block in page["blocks"])
+    require(not has_conditions or generator in CONDITIONS, "conditions requires generator 1.11.13 or later")
     diagram_ids = set()
 
     def inline_diagram(data):
@@ -296,7 +303,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         for index, (key, page) in enumerate(doc.get("pages", {}).items()):
             body = page_html(page, modern, destinations - {key} if interactive else None, generator in FONT_VERSIONS,
                              generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES,
-                             generator in IMAGES, snippet, math_chars, index)
+                             generator in IMAGES, snippet, math_chars, index,
+                             conditions if generator in CONDITIONS else None)
             icon = page_icon(page) if modern else (3, 4, 11, 0)[index % 4]
             pages.append((key, page["label"], icon, body))
         if generator in CODE and any(
@@ -305,7 +313,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         ):
             extra += asset("styles/code.css")
         if "revision" in doc:
-            body = revision_html(doc["revision"], generator in MODES, generator in FONT_VERSIONS, generator in IMAGES)
+            body = revision_html(doc["revision"], generator in MODES, generator in FONT_VERSIONS, generator in IMAGES,
+                                 generator in CONDITIONS)
             if interactive:
                 body = asset("templates/compare.html") + body
             pages.append(("changes", "変更点", 4, body))
@@ -538,6 +547,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extra += asset("styles/gantt.css")
     if "mindmap" in diagram_kinds:
         extra += asset("styles/mindmap.css")
+    if has_conditions:
+        extra += asset("styles/conditions.css")
     if "confusion" in chart_kinds:
         extra += asset("styles/confusion.css")
     if "sankey" in chart_kinds:
