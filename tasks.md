@@ -5,7 +5,7 @@
 <a id="handoff"></a>
 ## 次に着手する作業
 
-次の作業は [C02-1](#c02) システム構成図。社内外にある同名サービスを区別し、境界を越える要求と応答の方向をどう確認するか、まず設計案を示す。実装は未承認。中断した作業があれば [進行中・保留の表](#progress) と依頼を照合してから再開する。
+次の作業は [C02-2](#c02) ER図。顧客と注文の例で、両端の多重度と外部キーの参照先をどう確認するか、まず設計案を示す。実装は未承認。中断した作業があれば [進行中・保留の表](#progress) と依頼を照合してから再開する。
 
 ### Claude Code・Codex に渡す依頼例
 
@@ -13,14 +13,14 @@
 
 ### 再開する場所
 
-- 次の起点は [C01-7 の実装](https://github.com/iroha924/shiryo/actions/runs/52284157704) `f8e13e4` を含む最新の `main`。統合後は個別の作業ブランチを必要としない。
-- `git status -sb` と `git branch -vv` で変更と追跡先を調べ、`git ls-remote origin refs/heads/main` の結果と手元の `main` を照合する。`git merge-base --is-ancestor f8e13e4 main` が成功しない場合は未統合や履歴の変更を調べ、古い状態で実装を始めない。[Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順を参照。
-- 配布版 1.12.0 で追加するのは [ウォーターフォール](https://github.com/iroha924/shiryo/actions/runs/52279865967)、[バブルチャート](https://github.com/iroha924/shiryo/actions/runs/52282032506)、サンキー図。HTML の生成形式は 1.11.9。ロードマップの 1.11 で予定した C02 と 1.12 の AI 評価は未実装。
+- 次の起点は C02-1 の実装 `b82b87b` を含む `feat/c02-system`。[両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc02-system) を確認する。`main` への統合と配布は未承認。統合後は最新の `main` を起点にする。
+- `git status -sb` と `git branch -vv` で変更と追跡先を調べ、`git ls-remote origin refs/heads/main` の結果と手元の `main` を照合する。`git merge-base --is-ancestor b82b87b HEAD` が成功しない場合は未統合や履歴の変更を調べ、古い状態で実装を始めない。[Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順を参照。
+- 配布版 1.12.0 で追加するのは [ウォーターフォール](https://github.com/iroha924/shiryo/actions/runs/52279865967)、[バブルチャート](https://github.com/iroha924/shiryo/actions/runs/52282032506)、サンキー図。その HTML の生成形式は 1.11.9。C02-1 は配布前で、生成形式は 1.11.10。C02-2 以降と 1.12 の AI 評価は未実装。
 
 ### 最初に確かめること
 
 1. [設計判断の基準](ROADMAP.md#設計判断の基準) と [全版で守ること](ROADMAP.md#全版で守ること)、[C02 の作例](#c02)、[既存の図の入力と操作](plugin/skills/report/references/diagrams.md) を読む。
-2. [ネットワーク図](plugin/scripts/render/network.py) は名前の重複を拒否し、接続先を配列の位置で指定する。C02-1 で同名のサービスをどう識別し、接続先の誤りをどう検出するか、[既存の検査](tests/test_diagrams.py) と照合する。
+2. [システム構成図](plugin/scripts/render/system.py) は id で接続先を照合し、線ごとに通り道を分ける。C02-2 で表と列の参照をどう照合し、線の配置や[選択の処理](plugin/assets/scripts/system.js)をどこまで共有するか、[判断記録](#c02-decisions) と [検査](tests/test_system.py) を読んで決める。
 3. 実装に入る前に、読者の問い、起点、変更案と対象外、判断が必要な点、検査方法を示す。今回の統合と配布の承認は次の機能には引き継がない。
 
 ## 開発環境と配布
@@ -209,7 +209,7 @@
 
 設計時の論点　既存の図の入力をどこまで共有するか。位置を自動で決める範囲と、図が大きすぎる場合の読み方。
 
-- [ ] C02-1 システム構成図でサービス、境界、通信方向を示す。
+- [x] C02-1 システム構成図でサービス、境界、通信方向を示す。
   - 同じ名前のサービスを社内・社外に置き、要求と応答の向き、境界を越える接続、存在しない接続先を区別する。
 - [ ] C02-2 ER図で主キー、外部キー、関連の多重度を示す。
   - 顧客1人に注文0〜複数件の例で、両端の多重度と参照先を確認する。参照先の列がない場合も試す。
@@ -457,6 +457,7 @@
 | 2026-12-28 | C01-5 | 実装前は steps が未対応で失敗。実装後は88テスト、旧作例7件、生成形式 1.11.6 の照合、単独更新と原本保持が成功。両テーマで在庫と負の残高の棒の位置、クリック・Enter・Esc、同名行、増減0、印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc01-waterfall) で追跡。実機での両 CLI の自然文入力と紙への印刷は未検証 |
 | 2026-12-28 | C01-6 | 実装前は size と points が未対応で失敗。実装後は90テスト、旧作例7件と生成形式 1.11.7 の照合に成功。両テーマで面積比、中心と外周のクリック、近接点のキー操作、検索、印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc01-bubble) で追跡。Windows 実機、両 CLI の自然文入力と紙への印刷は未検証 |
 | 2026-12-28 | C01-7 | 実装前は stages と links が未対応で失敗。実装後は94テスト、旧作例7件、生成形式 1.11.8 の照合に成功。両テーマで帯の幅と元表、流量0と微小値の選択、理由の検索、36経路と印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc01-sankey) で追跡。Windows 実機、両 CLI の自然文入力と紙への印刷は未検証 |
+| 2026-12-28 | C02-1 | 実装前は system が未知の項目として失敗。実装後は100テスト、旧作例7件、生成形式 1.11.9 のハッシュ照合に成功。両テーマの7サイズで、同名サービスの区別、要求と応答の組、選択と解除、検索、全画面、拡大とドラッグ、印刷表示を確認 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fc02-system) で追跡。Codex は利用できず、差分は Claude Code の別の会話でレビューした。Windows 実機、両 CLI の自然文入力と紙への印刷は未検証 |
 
 #### 再開地点の選び方
 
@@ -520,3 +521,14 @@
 
 - 隣接する段の間だけを結び、中継点ごとに流出から流入を引く。差の理由は入力から示し、不明なら「理由未記載」とする。流量0と描画幅が1単位未満の正の流量は別々に示し、一覧から元表を選べる。
 - 始点と終点の合計だけを比較する案は、異なる経路の増減が相殺されるため見送った。帯の太さを合わせるための流量の補正もしない。
+
+<a id="c02-decisions"></a>
+### 設計と計画の図の判断記録
+
+#### C02-1 システム構成図
+
+- 境界とサービスを id で識別し、一覧では「社外／認証」のように境界名を添える。要求と応答を1つの接続にまとめ、境界越えは所属から判定する。既存の network の入力と表示は変えない。
+- 接続先を配列の番号で指定する案は、番号を誤っても別のサービスにつながって気づけないため見送った。要求と応答を別々の接続にする案は、対応関係が分からなくなるため見送った。
+- 線ごとに接続位置と通り道を分け、離れた境界へは枠の外側を通す。乱数で作った300通りの配置で、線の重なりとサービスの横切りがないことを検査する。
+- 横に広い図は一覧を下に置く。一覧を横に置くと、4境界の図で文字が約7pxまで縮んだため。
+- 差分レビューで、固定した接続からサービスへ選び直せない、拡大すると一覧が消える、縦長の図が印刷でページをまたぐ、ドラッグ後に選択が外れる、名前が単語の途中で改行される、の5件を直した。修正を戻すと失敗する検査を残す。
