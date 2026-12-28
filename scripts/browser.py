@@ -1625,6 +1625,73 @@ def check_drill(browser, folder):
     print("drill ok")
 
 
+def check_changes(browser, folder):
+    """Improved and worsened questions are listed apart, together with the other filters."""
+    kinds = dict(improved=("wrong", "correct"), worsened=("correct", "wrong"), right=("correct", "correct"), wrong=("wrong", "wrong"), unjudged=("pending", "wrong"))
+    plan = [("improved", "A"), ("improved", "B"), ("worsened", "A"), ("right", "A"), ("right", "B"), ("wrong", "B"), ("unjudged", "B")]
+    rows = [dict(id=f"q{i}", area=area, question=f"質問その{i}", results=[dict(verdict=v, answer=f"{name}回答{i}", reason=f"{name}理由{i}")
+            for name, v in zip(("前の", "後の"), kinds[kind])]) for i, (kind, area) in enumerate(plan)]
+    rows.append(dict(id="secret", area="B", question="非公開の質問の文面", private=True, results=[dict(verdict="correct"), dict(verdict="wrong")]))
+    from render.cases import withhold
+    totals = [[area, sum(r["area"] == area and r["results"][0]["verdict"] != "pending" for r in rows),
+               *(sum(r["area"] == area and r["results"][m]["verdict"] == "correct" for r in rows) for m in (0, 1))] for area in "AB"]
+    totals[1][1] += 1
+    rows.append(dict(id="only", area="B", question="後の回が未判定", results=[dict(verdict="wrong"), dict(verdict="pending")]))
+    doc = withhold(dict(version=1, id="changes", title="評価", summary=dict(title="要約", text="本文"), evaluation=dict(methods=["前", "後"], rows=totals),
+                        pages=dict(cases=dict(label="質問", blocks=[{"cases": dict(rows=rows)}]))))
+    path = folder / "changes.html"
+    path.write_text(render(doc), encoding="utf8")
+    for width in (1440, 760):
+        with browser.new_context(offline=True, viewport=dict(width=width, height=800)) as context:
+            context.set_default_timeout(8000)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(path.as_uri())
+            page.locator("[role=tab][data-section=cases]").click()
+            shown = lambda: page.locator(".case:not([hidden])").evaluate_all("all => all.map(el => el.dataset.id)")
+            button = lambda kind: page.locator(f".case-changes [data-change={kind}]")
+            pressed = lambda: page.locator(".case-changes [aria-pressed=true]").evaluate_all("all => all.map(el => el.dataset.change)")
+            area, verdict, query, empty = (page.locator(s) for s in (".case-tools [data-pick=area]", ".case-tools [data-pick=verdict]", ".case-tools input", ".case-empty"))
+            every = shown()
+            require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "changes overflow")
+            verdict.select_option("1-correct")
+            for kind in kinds:
+                button(kind).click()
+                ids = [f"q{i}" for i, (name, _) in enumerate(plan) if name == kind] + ["only"] * (kind == "unjudged")
+                require(shown() == ids and pressed() == [kind] and verdict.input_value() == "", f"{kind}: {shown()}")
+            button("unjudged").press("Enter")
+            require(shown() == every and not pressed(), "changes off")
+            button("worsened").click()
+            page.locator("[data-id=q2] summary").click()
+            sides = page.locator("[data-id=q2] .answers section").all_inner_texts()
+            require(all(f"{name}{part}2" in side for name, side in zip(("前の", "後の"), sides) for part in ("回答", "理由")), f"sides {sides}")
+            area.select_option("B")
+            require(not shown() and empty.inner_text() == "B / 悪化した質問1問は、すべて非公開です。", f"private change {empty.inner_text()}")
+            button("wrong").click()
+            area.select_option("A")
+            require(empty.inner_text() == "A / どちらも誤答の質問は0問です。", f"no change {empty.inner_text()}")
+            query.fill("その2")
+            require(empty.inner_text() == "該当する質問がありません。条件を変えてください。", "search within a change")
+            query.fill("")
+            area.select_option("")
+            # A count followed from the summary replaces the change and gives it back.
+            page.locator("[role=tab][data-section=summary]").click()
+            page.locator(".stats .drill").nth(0).click()
+            require(shown() == ["q0", "q1", "q3", "q4"] and not pressed(), f"mark after a change {shown()}")
+            page.locator(".case-origin button").click()
+            page.locator("[role=tab][data-section=cases]").click()
+            require(shown() == ["q5"] and pressed() == ["wrong"], f"change after returning {shown()}")
+            page.keyboard.press("ControlOrMeta+k")
+            page.locator("#find-box input").fill("後の回答2")
+            page.locator(".find-list [data-hit]").first.click()
+            require(page.locator(".case-outside").get_attribute("data-id") == "q2", "search outside a change")
+            page.keyboard.press("Escape")
+            require(shown() == ["q5"] and pressed() == ["wrong"], "change after searching")
+            require(not errors, f"changes {errors}")
+    print("changes ok")
+
+
 def check_map_names(browser, folder):
     """A separator inside a name does not turn siblings into parent and child."""
     root = dict(name="根", children=[dict(name="A", children=[dict(name="B")]), dict(name="A / B"), dict(name="A / B / C")])
@@ -2054,5 +2121,6 @@ def verify_browser():
             check_drill(browser, Path(tmp))
             check_resume(browser, Path(tmp))
             check_map_names(browser, Path(tmp))
+            check_changes(browser, Path(tmp))
         finally:
             browser.close()

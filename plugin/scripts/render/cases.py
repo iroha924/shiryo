@@ -7,6 +7,8 @@ from core.model import array, count, fields, names, require, text
 
 VERDICTS = dict(correct="正答", wrong="誤答", pending="未判定", excluded="除外")
 MARKS = dict(correct="○", wrong="×", pending="…", excluded="―")
+CHANGES = dict(improved="改善", worsened="悪化", right="どちらも正答", wrong="どちらも誤答", unjudged="比べられない")
+PAIRS = {("wrong", "correct"): "improved", ("correct", "wrong"): "worsened", ("correct", "correct"): "right", ("wrong", "wrong"): "wrong"}
 MISSING = '<span class="unrecorded">未記録</span>'
 
 
@@ -164,6 +166,10 @@ def reconcile(rows, methods, evaluation, part):
                 require(found["correct"] == expected, f"{area} / {method}: 質問一覧の正答{found['correct']}問と、集計の正答{expected}問が一致しません")
 
 
+def change(row):
+    return PAIRS.get(tuple(result["verdict"] for result in row["results"]), "unjudged")
+
+
 def verdict(key):
     return f'<span class="verdict {key}"><i aria-hidden="true">{MARKS[key]}</i>{VERDICTS[key]}</span>'
 
@@ -174,7 +180,7 @@ def value(obj, key):
     return escape(obj[key]) if key in obj else MISSING
 
 
-def cases(data, evaluation=None, drill=False, limited=False):
+def cases(data, evaluation=None, drill=False, limited=False, compare=False):
     fields(data, "rows", "methods scope total withheld")
     methods, linked = compared(data, evaluation)
     rows = array(data["rows"], 0 if "withheld" in data else 1, 1000)
@@ -210,6 +216,14 @@ def cases(data, evaluation=None, drill=False, limited=False):
         parts += [f"{VERDICTS[key]}{found[key]}" for key in ("pending", "excluded") if found[key]]
         counts.append(f'<li><b>{escape(method)}</b> 判定済み{found["correct"]+found["wrong"]}問 '
                       + " ".join(f"<span>{item}</span>" for item in parts) + "</li>")
+    compare = compare and len(methods) == 2
+    bar = ""
+    if compare:
+        found = {key: size(row for row in everything if change(row) == key) for key in CHANGES}
+        # Improvement and worsening are always stated, so that nobody has to guess that there was none.
+        bar = (f'<div class="case-changes" role="group" aria-label="変化で絞り込む"><span>{escape(methods[0])} → {escape(methods[1])}{" （掲載分）" if part else ""}</span>'
+               + "".join(f'<button type="button" data-change="{key}" aria-pressed="false">{label} <b>{found[key]}</b></button>'
+                         for key, label in CHANGES.items() if found[key] or key in ("improved", "worsened")) + "</div>")
     areas = list(dict.fromkeys(row["area"] for row in rows if "area" in row))
     # Charts can lead to an area or verdict that this list does not contain.
     drill = drill and linked
@@ -230,8 +244,9 @@ def cases(data, evaluation=None, drill=False, limited=False):
             f'<section class="{result["verdict"]}"><h3>{escape(method)}の回答{verdict(result["verdict"])}</h3>'
             f'<p>{value(result, "answer")}</p><h4>判定の理由</h4><p class="reason">{value(result, "reason")}</p></section>'
             for method, result in zip(methods, row["results"]))
+        moved = f' data-change="{change(row)}"' if compare else ""
         area = escape(row["area"]) if "area" in row else MISSING
-        body.append(f'<details class="case" data-id="{escape(row["id"])}" data-area="{escape(row.get("area", ""))}" data-verdicts="{verdicts}">'
+        body.append(f'<details class="case" data-id="{escape(row["id"])}" data-area="{escape(row.get("area", ""))}" data-verdicts="{verdicts}"{moved}>'
                     f'<summary><span class="case-id">{escape(row["id"])}</span><span class="case-area">{area}</span>'
                     f'<span class="case-question">{escape(row["question"])}</span>'
                     + "".join(verdict(result["verdict"]) for result in row["results"]) +
@@ -240,7 +255,7 @@ def cases(data, evaluation=None, drill=False, limited=False):
     width = min(14, max([4, *(len(row["id"]) for row in rows)]))
     listing = ""
     if rows:
-        listing = ('<div class="case-tools" hidden><input type="search" placeholder="質問、回答、理由、IDで探す" '
+        listing = (bar + '<div class="case-tools" hidden><input type="search" placeholder="質問、回答、理由、IDで探す" '
                    f'aria-label="質問ごとの結果を探す" autocomplete="off">{pick}<output></output></div>'
                    '<div class="case-head"><span></span><span>ID</span><span>分野</span><span>質問</span>'
                    + "".join(f"<span>{escape(method)}</span>" for method in methods) + f'</div>{"".join(body)}')

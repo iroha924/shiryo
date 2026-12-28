@@ -208,6 +208,25 @@ class CaseTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"SECRET-ID.*{key}"):
                 execute("create", key, doc)
 
+    def test_changes_between_two_methods(self):
+        changes = lambda html: [plain(x) for x in re.findall(r"<button[^>]*data-change.*?</button>", html)]
+        pairs = [("wrong", "correct"), ("wrong", "correct"), ("correct", "wrong"), ("correct", "correct"), ("wrong", "wrong"),
+                 ("pending", "correct"), ("correct", "excluded")]
+        rows = [case(f"q{i}", *pair) for i, pair in enumerate(pairs)]
+        for order in (rows, rows[::-1]):
+            html, _, _ = shown(report(order, methods=["前", "後"]))
+            self.assertEqual(changes(html), ["改善 2", "悪化 1", "どちらも正答 1", "どちらも誤答 1", "比べられない 2"])
+            found = dict(re.findall(r'data-id="(q\d)"[^>]*data-change="(\w+)"', html))
+            self.assertEqual(found, dict(q0="improved", q1="improved", q2="worsened", q3="right", q4="wrong", q5="unjudged", q6="unjudged"))
+        # Private questions count, and an absent worsening is stated instead of left out.
+        html, _, _ = shown(report(rows[:1], methods=["前", "後"], withheld=[dict(verdicts=["wrong", "correct"], count=3)]))
+        self.assertEqual(changes(html), ["改善 4", "悪化 0"])
+        self.assertIn("前 → 後", plain(html))
+        self.assertNotIn("掲載分", plain(html))
+        html, _, _ = shown(report(rows, methods=["前", "後"], scope="part", total=20))
+        self.assertIn("前 → 後 （掲載分）", plain(html))
+        self.assertEqual(changes(shown(report([case("a", "wrong")], methods=["x"]))[0]), [])
+
     def test_short_private_text_elsewhere(self):
         execute = self.files()
         good = case("a", "wrong", "correct")
@@ -275,6 +294,8 @@ class CaseTests(unittest.TestCase):
                          "7556ced6771d973585ddc99e90151a5ef4c95e2fb20d4474803fd89e3fdc139a")
         self.assertEqual(hashlib.sha256(render(linked, "1.11.16").encode()).hexdigest(),
                          "f8273155c8e0c84cee1856c5debfb5a6e8ee334cd95f7e5c4f23a63a5e025753")
+        self.assertEqual(hashlib.sha256(render(linked, "1.11.17").encode()).hexdigest(),
+                         "7ddcce5d20bc81195f06d1995ea96a3ee2e592ae5c65c04bbecc24ced3265862")
         with self.assertRaisesRegex(ValueError, "1.11.15"):
             render(report([case("a", "correct")], methods=["x"], withheld=[dict(verdicts=["wrong"], count=1)]), "1.11.14")
         with self.assertRaisesRegex(ValueError, "1.11.14"):

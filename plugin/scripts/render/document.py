@@ -21,8 +21,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.17"
-REVIEWED = (GENERATOR,)
+GENERATOR = "1.11.18"
+CHANGES = (GENERATOR,)
+REVIEWED = ("1.11.17",) + CHANGES
 RESUME = ("1.11.16",) + REVIEWED
 WITHHELD = ("1.11.15",) + RESUME
 CASES = ("1.11.14",) + WITHHELD
@@ -276,7 +277,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     if generator in CONDITIONS:
         extras["conditions"] = partial(conditions, strict=generator in REVIEWED)
     if generator in CASES:
-        extras["cases"] = partial(cases, evaluation=doc.get("evaluation"), drill=generator in WITHHELD, limited=generator in REVIEWED)
+        extras["cases"] = partial(cases, evaluation=doc.get("evaluation"), drill=generator in WITHHELD, limited=generator in REVIEWED,
+                                  compare=generator in CHANGES)
     diagram_ids = set()
 
     def inline_diagram(data):
@@ -566,10 +568,17 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 # A list whose questions are all private has nothing to filter.
                 require(runtime.count("querySelectorAll('.cases')") == 1, "unexpected cases runtime")
                 runtime = runtime.replace("querySelectorAll('.cases')", "querySelectorAll('.cases:has(.case-tools)')")
+            if generator in CHANGES:
+                old = "(!verdict.value ||"
+                require(runtime.count(old) == 1, "unexpected cases runtime")
+                runtime = runtime.replace(old, "(!root.dataset.change || el.dataset.change===root.dataset.change) && " + old)
             js += "\n" + runtime
             if generator in RESUME:
                 js += asset("scripts/case-empty.js")
                 extra += asset("styles/case-empty.css")
+            if generator in CHANGES:
+                js += asset("scripts/case-changes.js")
+                extra += asset("styles/case-changes.css")
             if generator in WITHHELD and facts:
                 drill = asset("scripts/drill.js")
                 if generator in RESUME:
@@ -586,10 +595,20 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     }.items():
                         require(drill.count(old) == 1, "unexpected drill runtime")
                         drill = drill.replace(old, new)
+                if generator in CHANGES:
+                    # Following a mark replaces the chosen change, and returning brings it back.
+                    for old, new in {
+                        "verdict.value]\n  const y": "verdict.value]\n  const change=root.dataset.change || ''\n  root.dataset.change=''\n  const y",
+                        "origin={mark,from,y,before}": "origin={mark,from,y,before,change}",
+                        "const {mark,from,y,before}=origin": "const {mark,from,y,before,change}=origin\n  root.dataset.change=change",
+                    }.items():
+                        require(drill.count(old) == 1, "unexpected drill runtime")
+                        drill = drill.replace(old, new)
                 js += drill
                 extra += asset("styles/drill.css")
             for old, new in {
-                ".compare,summary,": ".compare,summary:not(.case>summary),.case>summary .verdict,.case-tools,",
+                ".compare,summary,": ".compare,summary:not(.case>summary),.case>summary .verdict,.case-tools," + (
+                    ".case-changes," if generator in CHANGES else ""),
                 "context:el.closest('figure')?": "context:el.closest('.case')?.dataset.id || (el.closest('figure')?",
                 "'図・画像':''}": "'図・画像':'')}",
                 "   if(p.matches('details:not([open])')){\n":

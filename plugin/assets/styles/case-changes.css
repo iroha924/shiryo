@@ -1,0 +1,9 @@
+.case-changes{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.case-changes>span{margin-right:6px;color:var(--muted);font-size:.92rem}
+.case-changes button{display:flex;align-items:baseline;gap:8px;padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface,#fff);color:var(--ink);font:inherit;font-size:.92rem;cursor:pointer}
+.case-changes button b{font-size:1.05rem}
+.case-changes [data-change=improved] b{color:var(--green)}
+.case-changes [data-change=worsened] b{color:var(--rust)}
+.case-changes button:hover{border-color:var(--muted)}
+.case-changes button[aria-pressed=true]{border-color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent);font-weight:700}
+.case-changes button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
