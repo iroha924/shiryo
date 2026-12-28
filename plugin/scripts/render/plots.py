@@ -232,7 +232,8 @@ def radar(data):
         scales.append((start, end))
         label = f'{i+1}　{axis["name"]}'
         rows.append([label, axis["unit"], start, end, *(values[i] for values in series.values())])
-        key.append(f'<li><b>{escape(label)}</b> {start} → {end} {escape(axis["unit"])}</li>')
+        key.append(f'<li><b><span>{i+1}</span>{escape(axis["name"])}</b>'
+                   f'<span>{start} → {end} {escape(axis["unit"])}</span></li>')
     names([a["name"] for a in axes], 3, 8, 32)
 
     def position(i, fraction):

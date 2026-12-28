@@ -351,6 +351,11 @@ async function measure(window) {
           const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
           const input = source.pages[section].blocks.filter(block=>block.chart)[index].chart
           if (input.kind === 'radar') {
+            for (const selector of ['.radar li b','.radar li>span']) {
+              const left = [...chart.querySelectorAll(selector)].map(el=>el.getBoundingClientRect().left)
+              if (left.length !== input.axes.length || Math.max(...left)-Math.min(...left)>1)
+                failures.push(section + ' radar alignment')
+            }
             const center = input.axes.flatMap((axis,i)=>{
               const start = axis.direction === 'higher' ? axis.min : axis.max
               const angle = 2*Math.PI*i/input.axes.length
