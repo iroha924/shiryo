@@ -9,6 +9,7 @@ from core.fonts import face_css, check_content, coverage
 from render.presentation import choose_icon, link_summary, typeset
 from render.network import network
 from render.system import system
+from render.architecture import architecture
 from render.code import code_html
 from render.sections import panels, page_icon, check_options, keys, page_html, revision_html
 from core.images import verify_assets
@@ -21,8 +22,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.21"
-OUTLINED = (GENERATOR,)
+GENERATOR = "1.11.22"
+DRAWN = (GENERATOR,)
+OUTLINED = ("1.11.21",) + DRAWN
 SETTLED = ("1.11.20",) + OUTLINED
 PRESENT = ("1.11.19",) + SETTLED
 CHANGES = ("1.11.18",) + PRESENT
@@ -209,6 +211,7 @@ def diagrams(doc, generator, identifier=None):
     parts = []
     if "network" in doc:
         data = doc["network"]
+        require("icons" not in data or generator in DRAWN, "network icons require generator 1.11.22 or later")
         content = network(data, compact=generator in VIEWERS, precise=generator in PRECISE, dense=generator in ROUTED)
         hint = ("番号は一覧の経路に対応。クリックで固定、余白で解除" if generator in ROUTED else
                 "図と番号付きの説明は連動します。クリックで固定、余白で解除"
@@ -228,6 +231,12 @@ def diagrams(doc, generator, identifier=None):
         data = doc["system"]
         content = system(data)
         parts.append(figure(12, data["title"], "実線は要求、破線は応答、丸印は境界を越える位置。クリックで固定、余白で解除",
+                            content, data["description"]))
+    if "architecture" in doc:
+        data = doc["architecture"]
+        content = architecture(data)
+        later = "破線は後から届く通信。" if any(link.get("async") for link in data["connections"]) else ""
+        parts.append(figure(12, data["title"], f"番号は一覧の通信に対応。{later}クリックで固定、余白で解除",
                             content, data["description"]))
     if "er" in doc:
         data = doc["er"]
@@ -332,7 +341,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     diagram_ids = set()
 
     def inline_diagram(data):
-        fields(data, "id", "flow network sequence system er gantt mindmap")
+        fields(data, "id", "flow network sequence system architecture er gantt mindmap")
         identifier = data["id"]
         require(isinstance(identifier, str) and ID.fullmatch(identifier), "invalid diagram id")
         require(identifier not in diagram_ids, "duplicate diagram id")
@@ -341,6 +350,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             require(kind not in data or generator in ROUTED, f"{kind} requires generator 1.11.10 or later")
         require("gantt" not in data or generator in GANTT, "gantt requires generator 1.11.11 or later")
         require("mindmap" not in data or generator in MINDMAP, "mindmap requires generator 1.11.12 or later")
+        require("architecture" not in data or generator in DRAWN, "architecture requires generator 1.11.22 or later")
         diagram_ids.add(identifier)
         validate_diagram(data)
         return diagrams(data, generator, identifier)
@@ -351,7 +361,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     )
     diagram_kinds = {kind for page in doc.get("pages", {}).values() for block in page["blocks"]
                      if isinstance(block, dict) and isinstance(block.get("diagram"), dict) for kind in block["diagram"]}
-    routed = diagram_kinds & {"system", "er", "gantt", "mindmap"}
+    routed = diagram_kinds & {"system", "architecture", "er", "gantt", "mindmap"}
     chart_kinds = [block["chart"].get("kind") for page in doc.get("pages", {}).values()
                    for block in page["blocks"] if isinstance(block, dict) and isinstance(block.get("chart"), dict)]
     require("sankey" not in chart_kinds or generator in SANKEY, "sankey requires generator 1.11.9 or later")
@@ -781,6 +791,15 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extra += asset("styles/drafting.css")
     if routed:
         extra += asset("styles/routes.css")
+        if generator in DRAWN:
+            # A figure taller than one page left the page before it blank.
+            extra += "@media print{.viewer figure:has([data-wide]){break-inside:auto}}"
+    networks = [doc.get("network"), *(block["diagram"].get("network") for page in doc.get("pages", {}).values()
+                                      for block in page["blocks"] if isinstance(block, dict) and "diagram" in block)]
+    if "architecture" in diagram_kinds or any(data and "icons" in data for data in networks):
+        extra += asset("styles/glyphs.css")
+    if "architecture" in diagram_kinds:
+        extra += asset("styles/architecture.css")
     if "er" in diagram_kinds:
         extra += asset("styles/er.css")
     if "gantt" in diagram_kinds:

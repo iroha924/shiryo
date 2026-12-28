@@ -1,0 +1,14 @@
+library.zip holds the icons for architecture diagrams and flow charts. Reports embed only the icons they use.
+
+aws    https://aws.amazon.com/architecture/icons/
+       AWS Architecture Icons terms: for use in architecture diagrams.
+azure  https://learn.microsoft.com/azure/architecture/icons/
+       Microsoft icon terms: for architecture diagrams, training materials and documentation. Do not crop, flip or rotate.
+gcp    https://cloud.google.com/icons
+       Google Cloud icon terms. The legacy set, since the current one covers few products.
+logo   https://github.com/gilbarbara/logos
+       CC0-1.0. Trademarks belong to their owners.
+basic  https://github.com/lucide-icons/lucide through @iconify-json/lucide 1.2.170
+       ISC License, see lucide.txt.
+
+These icons are for private use within the team. Check the terms above before publishing them.

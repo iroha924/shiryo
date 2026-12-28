@@ -3,15 +3,22 @@ from collections import defaultdict
 from html import escape
 
 from core.model import array, count, fields, names, require, text
+from render.icons import check_icon, draw
+from render.routes import units
 
 
 def network(data, compact=False, precise=False, dense=False):
-    fields(data, "title description nodes edges")
+    fields(data, "title description nodes edges", "icons")
     text(data["title"])
     text(data["description"])
     labels = data["nodes"]
     names(labels, 2, 20, 14)
     edges = array(data["edges"], 1, 36)
+    icons = array(data["icons"], len(labels), len(labels)) if "icons" in data else [None]*len(labels)
+    require("icons" not in data or any(icons), "icons has no icon")
+    for icon in icons:
+        if icon is not None:
+            check_icon(icon)
     lanes = defaultdict(list)
     ports = defaultdict(list)
     routes, notes = [], []
@@ -33,7 +40,7 @@ def network(data, compact=False, precise=False, dense=False):
         notes.append(f'<li><b>{i+1}</b><span>{escape(labels[a])} → {escape(labels[b])}　{escape(label)}</span></li>')
     require(all(ports[n,1] or ports[n,-1] for n in range(len(labels))), "isolated node")
     require(max(map(len,ports.values())) <= 6, "more than six ports on one side")
-    pitch, track, half = (16, 20, max(60, max(map(len, labels))*7+14)) if dense else (22, 28, 126)
+    pitch, track, half = (16, 20, max(60, max(map(len, labels))*7+14)+(12 if any(icons) else 0)) if dense else (22, 28, 126)
     height = max(34, pitch*max(map(len, ports.values()))+6) if dense else max(54, 22*max(map(len, ports.values()))+8)
     step = height + (24 if dense else 32)
     center = half + 58 + len(lanes[-1])*track
@@ -43,7 +50,7 @@ def network(data, compact=False, precise=False, dense=False):
              '<defs><marker id="arrow" viewBox="0 0 10 10" orient="auto" refX="9" refY="5" markerWidth="6" markerHeight="6">'
              '<path d="M0 0L10 5L0 10Z" fill="#665e55"/></marker></defs>']
     if compact:
-        tree = tree_layout(labels, edges, parts, precise)
+        tree = tree_layout(labels, edges, parts, precise, icons)
         if tree:
             return wrap(tree, notes)
     for i, (a,b,side,lane) in enumerate(routes):
@@ -63,8 +70,17 @@ def network(data, compact=False, precise=False, dense=False):
         y = step*(i+.5)
         parts.append(f'<g class="flow-node" tabindex="0" role="button" aria-pressed="false" data-node="n{i}">'
                      f'<rect x="{center-half}" y="{y-height/2}" width="{2*half}" height="{height}" rx="10"/>'
-                     f'<text x="{center}" y="{y+5}">{escape(label)}</text></g>')
+                     f'{caption(label, icons[i], center, y)}</g>')
     return wrap(parts, notes)
+
+
+def caption(label, icon, x, y):
+    if icon is None:
+        return f'<text x="{x}" y="{y+5}">{escape(label)}</text>'
+    # The icon and the name are centered together.
+    left = x-units(label)*6.5-12
+    badge = "" if icon.startswith("basic:") else f'<rect class="badge" x="{left-1:g}" y="{y-10:g}" width="20" height="20" rx="4"/>'
+    return f'{badge}{draw(icon, left, y-9, 18)}<text x="{x+12:g}" y="{y+5}">{escape(label)}</text>'
 
 
 def wrap(parts, notes):
@@ -72,7 +88,7 @@ def wrap(parts, notes):
             '<ul class="changes">'+"".join(notes)+'</ul></div>')
 
 
-def tree_layout(labels, edges, parts, precise):
+def tree_layout(labels, edges, parts, precise, icons):
     children = defaultdict(list)
     parents = set()
     for src, dst, _ in edges:
@@ -83,7 +99,7 @@ def tree_layout(labels, edges, parts, precise):
     roots = set(range(len(labels))) - parents
     if len(roots) != 1:
         return None
-    box = max(144, max(map(len, labels))*15+24)
+    box = max(144, max(map(len, labels))*15+24)+(24 if any(icons) else 0)
     pitch = box + 24
     positions = {}
     leaves = 0
@@ -121,7 +137,7 @@ def tree_layout(labels, edges, parts, precise):
         x,y = positions[i]
         parts.append(f'<g class="flow-node" tabindex="0" role="button" aria-pressed="false" data-node="n{i}">'
                      f'<rect x="{x-box/2}" y="{y-17}" width="{box}" height="34" rx="8"/>'
-                     f'<text x="{x}" y="{y+5}">{escape(label)}</text></g>')
+                     f'{caption(label, icons[i], x, y)}</g>')
     return parts
 
 

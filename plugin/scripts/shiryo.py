@@ -15,6 +15,7 @@ from review.screens import inspect_screens
 from core.fonts import embedded, check_chars
 from core.model import DEFAULT_FONT, require, validate
 from render.cases import withhold
+from render.icons import search
 from render.document import DEFAULT_FONT_JS, FONT_VERSIONS, GENERATOR, INTERACTIVE, MARKER, render
 
 
@@ -232,6 +233,8 @@ def apply_patch(original, patch):
 def run(args):
     if args.action == "image-info":
         return images.read_image(args.input)[0]
+    if args.action == "icons":
+        return {words: search(words) for words in args.words}
     inputs = getattr(args, "image", None)
     assets = {}
     if args.action == "import":
@@ -370,6 +373,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("image-info").add_argument("input", type=Path)
+    lookup = commands.add_parser("icons")
+    lookup.add_argument("words", nargs="+", help="one search per argument; quote words that belong together")
     ingest = commands.add_parser("import")
     ingest.add_argument("input", type=Path)
     ingest.add_argument("--sheet")

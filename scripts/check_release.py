@@ -36,6 +36,7 @@ def files(root):
         "vendor/fonttools-4.60.2-py3-none-any.whl",
         "assets/examples/example.json", "assets/examples/general.json",
         "assets/icons/icons.json", "assets/icons/icons-extra.json", "assets/icons/lucide.txt",
+        "assets/icons/library.zip", "assets/icons/library.txt",
         "assets/fonts/MPLUS1p-Bold.ttf", "assets/fonts/MPLUS1p-Regular.ttf", "assets/fonts/OFL.txt",
     ):
         yield "plugin/" + path
@@ -50,7 +51,7 @@ def development(root):
         yield f".claude/skills/{name}/SKILL.md"
     for name in FIXTURES:
         yield f"examples/{name}.json"
-    for name in ("cases", "er", "flow", "gantt", "line", "mindmap", "sankey", "sequence", "system"):
+    for name in ("architecture", "cases", "er", "flow", "gantt", "line", "mindmap", "sankey", "sequence"):
         yield f"docs/images/{name}.png"
     for pattern in ("tests/test_*.py", "scripts/*.py", "evals/*/prompt.md", "evals/*/case.yaml", "evals/*/prepare.sh",
                     "evals/*/graders/*.md"):

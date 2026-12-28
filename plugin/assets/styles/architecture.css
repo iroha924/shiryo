@@ -1,0 +1,14 @@
+.arch-area{fill:var(--surface,#fff);fill-opacity:.6;stroke:color-mix(in srgb,var(--muted) 60%,var(--surface,#fff));stroke-width:1.2}
+[data-depth="2"]>.arch-area{fill:color-mix(in srgb,var(--ink) 4%,var(--surface,#fff));fill-opacity:1}
+[data-depth="3"]>.arch-area{fill-opacity:1;stroke-dasharray:4 3}
+.arch-badge{fill:none}
+.arch-zone text{text-anchor:start;font-size:13px;font-weight:700;fill:var(--ink)}
+.arch .flow-edge>.route{marker-end:var(--arrow)}
+#report .viewer .arch .flow-edge text{text-anchor:middle}
+#report .viewer .arch .flow-node text{font-size:13px;font-weight:700;fill:var(--ink)}
+#report .viewer .arch .flow-node rect{fill:transparent;stroke:none;rx:6px}
+#report .viewer .arch .plain rect{fill:color-mix(in srgb,var(--ink) 7%,var(--surface,#fff));stroke:color-mix(in srgb,var(--muted) 45%,var(--surface,#fff));stroke-width:1}
+@media screen{
+ #report .viewer .arch .flow-node:is(:hover,:focus-visible,.active) rect{stroke:var(--rust);stroke-width:5}
+ [data-mode=dark] .arch-badge,[data-mode=dark] #report .viewer .arch .flow-node:not(.plain) rect{fill:#f3efe8}
+}

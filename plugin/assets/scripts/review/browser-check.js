@@ -330,7 +330,11 @@ async function measure(window) {
       if (lines.length && lines.at(-1).top - lines[0].top > 8) failures.push(section + ' short last line: ' + node.data.slice(-10))
     }
     for (const graph of panel.querySelectorAll('.network,.routed')) {
-      const nodes = [...graph.querySelectorAll('.flow-node rect')].map(rect => rect.getBBox())
+      const nodes = [...graph.querySelectorAll('.flow-node')].map(node => {
+        // The name under an architecture icon belongs to the service as well.
+        const {x,y,width,height} = node.querySelector('rect').getBBox()
+        return {x,y,width,height:Number(node.dataset.tall) || height}
+      })
       for (const edge of graph.querySelectorAll('.flow-edge')) {
         const route = edge.querySelector('.route')
         const length = route.getTotalLength()

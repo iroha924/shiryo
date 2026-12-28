@@ -47,6 +47,40 @@ def tall_system():
                              for i in range(7)])
 
 
+ARCHITECTURE = dict(
+    title="予約サイトの構成", description="架空の予約サイト。予約の保存と通知を分けています。",
+    groups=[dict(id="cloud", name="AWS", icon="logo:aws"),
+            dict(id="network", name="VPC", icon="aws:virtual-private-cloud", parent="cloud"),
+            dict(id="inner", name="非公開サブネット", parent="network")],
+    services=[dict(id="user", name="利用者", icon="basic:users"),
+              dict(id="cdn", name="CloudFront", icon="aws:cloud-front", group="cloud"),
+              dict(id="web", name="予約 Web", icon="aws:fargate", group="inner"),
+              dict(id="db", name="予約 DB", icon="aws:rds", group="inner"),
+              dict(id="mail", name="メール配信", group="cloud"),
+              dict(id="chat", name="Slack", icon="logo:slack-icon")],
+    connections=[{"from": "user", "to": "cdn", "label": "画面を開く"}, {"from": "cdn", "to": "web", "label": "予約の依頼"},
+                 {"from": "web", "to": "db", "label": "予約を保存"},
+                 {"from": "web", "to": "mail", "label": "送信を依頼", "async": True},
+                 {"from": "mail", "to": "chat", "label": "失敗を通知", "async": True}])
+ICON_FLOW = dict(title="受付の流れ", description="受付から連絡まで。", nodes=["受け取る", "長"*14, "確かめる", "知らせる"],
+                 edges=[[0, 1, "番号"], [1, 2, "内容"], [2, 1, "再確認"], [2, 3, "結果"]],
+                 icons=["basic:inbox", "basic:search", None, "logo:github-icon"])
+ICON_TREE = dict(title="振り分け", description="窓口から担当へ。", nodes=["窓口", "請求", "長"*14],
+                 edges=[[0, 1, "支払い"], [0, 2, "その他"]], icons=["basic:headset", None, "logo:slack-icon"])
+
+
+def dense_architecture():
+    """Reach every input limit: 12 nested groups, 24 services and 24 connections."""
+    icons = ["aws:lambda", "azure:app-services", "gcp:bigquery", "logo:adonisjs", "basic:server", None]
+    groups = [dict(id=f"zone-{i}", name="枠"*19+"ABCDEFGHIJKL"[i], **({"icon": "gcp:cloud-run"} if i % 2 else {}),
+                   **(dict(parent=f"zone-{i-1}") if i % 3 else {})) for i in range(12)]
+    services = [dict(id=f"service-{i}", name=["長"*13+"甲", "Cloud Run 予約管理", "W"*13+"X", "認証"][i % 4],
+                     group=f"zone-{i//2}", **({"icon": icons[i % 6]} if icons[i % 6] else {})) for i in range(24)]
+    return dict(title="全体構成", description="上限まで使った構成です。", groups=groups, services=services,
+                connections=[{"from": f"service-{i}", "to": f"service-{(i+(1, 5, 7)[i % 3]) % 24}", "label": "通信"*40, "async": i % 2 == 0}
+                             for i in range(24)])
+
+
 def column(name, kind=None, pk=False):
     return dict(name=name, **(dict(type=kind) if kind else {}), **(dict(pk=True) if pk else {}))
 
@@ -282,6 +316,12 @@ def samples(folder):
                 {"diagram": dict(id="system-auth", system=SYSTEM)},
                 {"diagram": dict(id="system-all", system=dense_system())},
                 {"diagram": dict(id="system-tall", system=tall_system())},
+            ]}
+            doc["pages"]["architecture"] = {"label": "基盤", "blocks": [
+                {"diagram": dict(id="arch-shop", architecture=ARCHITECTURE)},
+                {"diagram": dict(id="arch-all", architecture=dense_architecture())},
+                {"diagram": dict(id="flow-icons", network=ICON_FLOW)},
+                {"diagram": dict(id="tree-icons", network=ICON_TREE)},
             ]}
             doc["pages"]["er"] = {"label": "データ", "blocks": [
                 {"diagram": dict(id="er-order", er=ER)},
@@ -933,6 +973,57 @@ def check_mindmap(page):
     }).map(node => node.getAttribute('aria-label'))""")
     require(not failures, f"mindmap count overlaps {failures}")
     other.get_by_role("button", name="すべて開く").click()
+
+
+def check_architecture(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=architecture]').click()
+    viewer = frame.locator('[data-diagram=arch-shop]')
+    linked = lambda: viewer.locator('.flow-edge.linked').evaluate_all("edges => edges.map(e => e.dataset.connection)")
+    viewer.locator('.changes li').nth(3).click()
+    require(linked() == ["3"], "architecture connection")
+    require(viewer.locator('.flow-node:not(.dim)').evaluate_all("n => n.map(x => x.getAttribute('aria-label'))")
+            == ["予約 Web", "メール配信"], "architecture endpoints")
+    viewer.locator('.flow-node[aria-label="予約 Web"] image').click()
+    require(linked() == ["1", "2", "3"], "architecture service")
+    page.keyboard.press("Escape")
+    page.mouse.move(0, 0)
+    frame.evaluate("""async () => {
+        const inside = (a, b, gap = 0) => a.x >= b.x + gap && a.x + a.width <= b.x + b.width - gap &&
+            a.y >= b.y && a.y + a.height <= b.y + b.height
+        const apart = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+        for (const image of document.querySelectorAll('.viewer image')) {
+            const probe = new Image()
+            probe.src = image.getAttribute('href')
+            await probe.decode()
+            if (!probe.naturalWidth) throw Error('icon image')
+        }
+        for (const graph of document.querySelectorAll('.arch')) {
+            const words = [...graph.querySelectorAll('.flow-node text, .arch-zone text, .flow-edge text')].map(text => text.getBBox())
+            words.forEach((a, i) => words.slice(0, i).forEach(b => {
+                if (!apart(a, b)) throw Error('architecture names overlap')
+            }))
+            for (const zone of graph.querySelectorAll('.arch-zone')) {
+                if (!inside(zone.querySelector('text').getBBox(), zone.querySelector('.arch-area').getBBox(), 8))
+                    throw Error('architecture group name')
+            }
+            for (const edge of graph.querySelectorAll('.flow-edge')) {
+                const style = getComputedStyle(edge.querySelector('.route'))
+                if ((style.strokeDasharray !== 'none') !== edge.hasAttribute('stroke-dasharray')) throw Error('architecture line')
+                if (!style.markerEnd.includes('arrow')) throw Error('architecture arrow')
+            }
+        }
+        for (const node of document.querySelectorAll('.network .flow-node:has(.glyph,image)')) {
+            const box = node.querySelector('rect').getBBox()
+            const icon = node.querySelector('.glyph') ? node.querySelector('.glyph').getBoundingClientRect() : node.querySelector('image').getBoundingClientRect()
+            const text = node.querySelector('text')
+            if (!inside(text.getBBox(), box, 4) || icon.right > text.getBoundingClientRect().left ||
+                icon.left < node.querySelector('rect').getBoundingClientRect().left) throw Error('flow icon')
+        }
+        for (const glyph of document.querySelectorAll('.glyph')) {
+            if (getComputedStyle(glyph).stroke === 'none') throw Error('line icon')
+        }
+    }""")
 
 
 def check_system_print(page):
@@ -2194,7 +2285,7 @@ def check_mixed(browser, folder):
     """Every kind of diagram twice, in two chapters: using one must leave all the others alone."""
     from render.document import asset
     general, example = (json.loads(asset(f"examples/{name}.json")) for name in ("general", "example"))
-    kinds = dict(system=SYSTEM, er=dense_er(), gantt=GANTT, mindmap=MINDMAP, network=general["network"],
+    kinds = dict(system=SYSTEM, architecture=ARCHITECTURE, er=dense_er(), gantt=GANTT, mindmap=MINDMAP, network=general["network"],
                  flow=example["flow"], sequence=example["sequence"])
     pages = {name: dict(label=label, blocks=[{"diagram": {"id": f"{name}-{kind}", kind: data}} for kind, data in kinds.items()])
              for name, label in (("one", "一章"), ("two", "二章"))}
@@ -2458,6 +2549,7 @@ def verify_browser():
                         check_code(page)
                     if path.stem.startswith("preview-g02-"):
                         check_system(page)
+                        check_architecture(page)
                         check_er(page)
                         check_gantt(page)
                         check_mindmap(page)
