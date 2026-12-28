@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = {"report", "review", "theme", "font"}
+SKILLS = {"report", "review"}
 
 
 def require(ok, message):

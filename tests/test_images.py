@@ -33,7 +33,7 @@ class ImageTests(unittest.TestCase):
         self.doc = json.loads(asset("examples/general.json"))
         self.blocks = self.doc["pages"]["metrics"]["blocks"]
         self.blocks[:] = [{"image":dict(id=k, alt="画面", caption="<script>", source="検証")} for k in ("a", "b")]
-        self.args = dict(brief=None, source=None, browser=None, finish=None, theme="classic", font="M PLUS 1p")
+        self.args = dict(brief=None, source=None, browser=None, finish=None)
 
     def write(self, name, data):
         path = self.root / name

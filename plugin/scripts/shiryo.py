@@ -11,9 +11,8 @@ from core import images
 from core.storage import write_complete
 from render.sections import keys
 from review.checks import harness, identity, verify
-from core.themes import settings
-from core.fonts import embedded, resolve, check_chars
-from core.model import DEFAULT_FONT, THEMES, require, validate
+from core.fonts import embedded, check_chars
+from core.model import DEFAULT_FONT, require, validate
 from render.document import DEFAULT_FONT_JS, FONT_VERSIONS, GENERATOR, INTERACTIVE, MARKER, render
 
 
@@ -141,6 +140,7 @@ def changed(old, new, prefix=""):
 
 
 GENERATED = {"revision", "previous_sha256"}
+STYLE = {"theme": "classic", "font": DEFAULT_FONT}
 
 
 def fingerprint(raw):
@@ -180,7 +180,7 @@ def numeric_notes(doc):
 
 def publish(path, html):
     require(path.suffix.lower() == ".html", "output must end in .html")
-    write_complete(path, html.encode("utf-8"), overwrite=False)
+    write_complete(path, html.encode("utf-8"))
 
 
 def read(path):
@@ -232,18 +232,9 @@ def run(args):
         return images.read_image(args.input)[0]
     inputs = getattr(args, "image", None)
     assets = {}
-    if args.action == "theme":
-        return settings(decode, getattr(args, "choice", None))
     if args.action == "import":
         from ingest.convert import candidate
         return candidate(args)
-    if args.action == "font":
-        if args.operation == "preview":
-            args.action = "create"
-            args.input = Path(__file__).parents[1] / "assets/examples/example.json"
-            args.source = args.browser = args.brief = args.finish = None
-        else:
-            return settings(decode, font=getattr(args, "font", None))
     raw = read(args.input)
     if args.action == "inspect":
         return inspect(raw)
@@ -260,15 +251,8 @@ def run(args):
         require("imageDigests" not in doc, "reserved image metadata")
         assets = images.attach(doc, inputs, {})
         require(not GENERATED.intersection(doc), "comparison metadata is generated on update")
-        for key in ("theme", "font"):
-            if getattr(args, key, None):
-                doc[key] = getattr(args, key)
-        if "theme" not in doc or "font" not in doc:
-            if draft is not None:
-                require("theme" in draft and "font" in draft, "draft changed")
-            defaults = draft if draft is not None else settings(decode)
-            doc.setdefault("theme", defaults["theme"])
-            doc.setdefault("font", defaults["font"])
+        for key, value in STYLE.items():
+            require(doc.setdefault(key, value) == value, f"{key} is always {value}; change the look of a copy after finishing")
         generator = GENERATOR
     else:
         doc, generator, bundle, assets = load_report(raw, with_assets=True)
@@ -278,11 +262,12 @@ def run(args):
         patch_raw = read(args.patch)
         patch = decode(patch_raw)
         doc = current(doc)
-        doc.setdefault("theme", "classic")
-        doc.setdefault("font", DEFAULT_FONT)
+        for key, value in STYLE.items():
+            doc.setdefault(key, value)
         updated = apply_patch(doc, patch)
         assets = images.attach(updated, inputs, assets, patch.get("images", {}))
-        require("theme" in updated and "font" in updated, "cannot delete theme or font")
+        for key, value in STYLE.items():
+            require(updated.get(key) in (doc[key], value), f"{key} can only be kept or returned to {value}")
         if doc["font"] != updated["font"]:
             bundle = None
         require(updated.get("id") == doc["id"], "document id cannot change")
@@ -340,8 +325,6 @@ def run(args):
             if bundle is not None:
                 require(bundle == draft_bundle, "draft font changed")
             bundle = draft_bundle
-        elif bundle is None:
-            bundle = resolve(doc["font"], save=False)
         html = render(doc, bundle=bundle, previous=previous_chars, images=assets)
         require(load_report(html) == doc, "round-trip failed")
         result["status"] = "draft"
@@ -370,16 +353,6 @@ def main():
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    theme = commands.add_parser("theme").add_subparsers(dest="operation", required=True)
-    theme.add_parser("show")
-    theme.add_parser("set").add_argument("choice", choices=THEMES)
-    font = commands.add_parser("font").add_subparsers(dest="operation", required=True)
-    font.add_parser("show")
-    font.add_parser("set").add_argument("font")
-    preview = font.add_parser("preview")
-    preview.add_argument("font")
-    preview.add_argument("output", type=Path)
-    preview.add_argument("--theme", choices=THEMES)
     commands.add_parser("image-info").add_argument("input", type=Path)
     ingest = commands.add_parser("import")
     ingest.add_argument("input", type=Path)
@@ -389,9 +362,6 @@ def main():
     for action in ["create", "update", "inspect", "check"]:
         cmd = commands.add_parser(action)
         cmd.add_argument("input", type=Path)
-        if action == "create":
-            cmd.add_argument("--theme", choices=THEMES)
-            cmd.add_argument("--font")
         if action == "update":
             cmd.add_argument("patch", type=Path)
             cmd.add_argument("--show-changes", action="store_true")

@@ -37,15 +37,12 @@ def files(root):
         "assets/examples/example.json", "assets/examples/general.json",
         "assets/icons/icons.json", "assets/icons/icons-extra.json", "assets/icons/lucide.txt",
         "assets/fonts/MPLUS1p-Bold.ttf", "assets/fonts/MPLUS1p-Regular.ttf", "assets/fonts/OFL.txt",
-        "assets/fonts/zenmarugothic/METADATA.pb", "assets/fonts/zenmarugothic/OFL.txt",
-        "assets/fonts/zenmarugothic/ZenMaruGothic-Bold.ttf",
-        "assets/fonts/zenmarugothic/ZenMaruGothic-Regular.ttf",
     ):
         yield "plugin/" + path
 
 
 def development(root):
-    yield from ("AGENTS.md", "README.md", "CLAUDE.md", "ROADMAP.md", "tasks.md", "docs/THEMES.md",
+    yield from ("AGENTS.md", "README.md", "CLAUDE.md", "ROADMAP.md", "tasks.md",
                 ".github/workflows/check.yml", "scripts/requirements.txt")
     for name in DEV_SKILLS:
         yield f".agents/skills/{name}/SKILL.md"
@@ -96,10 +93,8 @@ def check(root=ROOT, local=False, committed=True):
             result = subprocess.check_output(command, cwd=work, env=env)
             return json.loads(result)
 
-        run("font", "preview", "Zen Maru Gothic", "見本.html", "--theme", "kohaku")
-        require(run("check", "見本.html")["theme"] == "kohaku", "font preview")
         sample = plugin / "assets/examples/general.json"
-        run("create", sample, "draft.html", "--brief", sample, "--source", sample,
+        run("create", sample, "見本.html", "--brief", sample, "--source", sample,
             "--browser", "browser.html")
         browser = (work / "browser.html").read_text(encoding="utf8")
         for name in ("browser-check.js", "runner.js"):

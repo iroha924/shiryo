@@ -6,10 +6,12 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from review.checks import HEIGHTS, WIDTHS, verify
 from unittest.mock import patch
-from shiryo import run, decode
-from core.themes import settings
+from render.document import render
+from shiryo import run
+from test_fonts import other_font
 
 
 class TestReview(unittest.TestCase):
@@ -54,33 +56,16 @@ class TestReview(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             run(self.args)
 
-    def test_finish_keeps_reviewed_theme(self):
-        settings(decode, "kohaku")
+    def test_finish_keeps_earlier_look(self):
+        doc = dict(json.loads(self.args.input.read_text()), theme="kohaku", font="Sample Sans")
+        self.args.input.write_text(render(doc, "1.11.11", other_font()), encoding="utf8")
+        self.args.action = "update"
+        self.args.patch = self.draft.with_suffix(".json")
+        self.args.patch.write_text('{"id":"demo","changes":{"title":"new"}}')
         self.prepare()
-        settings(decode, "classic")
         self.assertEqual(run(self.args)["status"], "reviewed")
         self.assertEqual(self.draft.read_bytes(), self.final.read_bytes())
-        self.assertIn('data-theme="kohaku"', self.final.read_text())
-
-    def test_finish_uses_embedded_font(self):
-        settings(decode, font="Zen Maru Gothic")
-        self.prepare()
-        settings(decode, font="M PLUS 1p")
-        with patch("core.fonts.fetch", side_effect=AssertionError):
-            self.assertEqual(run(self.args)["status"], "reviewed")
-        self.assertEqual(self.draft.read_bytes(), self.final.read_bytes())
-
-    def test_finish_font_patch_offline(self):
-        run(self.args)
-        self.args.action = "update"
-        self.args.input = self.draft
-        self.args.patch = self.draft.with_suffix(".json")
-        self.args.patch.write_text('{"id":"demo","changes":{"font":"Zen Maru Gothic"}}')
-        self.args.output = self.draft.with_name("font.html")
-        self.args.browser = self.draft.with_name("font-check.html")
-        self.prepare()
-        with patch("core.fonts.fetch", side_effect=AssertionError):
-            self.assertEqual(run(self.args)["status"], "reviewed")
+        self.assertIn('data-theme="kohaku"', self.final.read_text(encoding="utf8"))
 
     def test_missing_checks(self):
         self.prepare()

@@ -6,12 +6,12 @@ Claude Code と Codex で、手元の原稿や検証結果を PC 向けの HTML 
 | --- | --- |
 | report | この CSV から曜日別の問い合わせ件数を比較する資料を作って |
 | review | この HTML のグラフと元の集計表を照合して |
-| theme | Classic と Kohaku を見比べたい |
-| font | Zen Maru Gothic の見本を表示して |
 
 既存資料を更新するときは、元の HTML と変更点を渡してください。原本を残して別名で保存します。表示検査と独立レビューが終わるまでは下書きです。本文は更新用データにも残るので、共有範囲を確認してください。
 
-Markdown の取り込みには markdown-it-py、Excel には openpyxl、画像を含む資料の作成・更新・検査には Pillow が必要です。同梱の書体は M PLUS 1p と Zen Maru Gothic です。ほかの Google Fonts を取得するときは通信が発生します。
+Markdown の取り込みには markdown-it-py、Excel には openpyxl、画像を含む資料の作成・更新・検査には Pillow が必要です。書体は同梱の M PLUS 1p（SIL Open Font License）を使います。書体の検査には fonttools 4.60.2 を同梱しています。
+
+資料の見た目は1種類です。色や書体を変えたいときは、完成した HTML を渡して頼むと、元の資料を残して変更した複製を作ります。複製は Shiryo で更新できないので、内容を直すときは元の資料を使ってください。以前の版で Kohaku や別の書体を選んだ資料は、そのまま開けて更新もできます。
 
 ## macOS と Windows での導入
 
@@ -39,7 +39,7 @@ codex plugin add shiryo@shiryo
 codex plugin list
 ```
 
-アプリを再起動し、新しいセッションで Shiryo のテーマを確認してください。両方を使う場合は、表示される版が両方とも [plugin.json](plugin.json) の version と一致することを確認します。
+アプリを再起動し、新しいセッションで Shiryo のスキルが表示されることを確認してください。両方を使う場合は、表示される版が両方とも [plugin.json](plugin.json) の version と一致することを確認します。
 
 ## 登録元を変更する
 

@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 
-def write_complete(path, data, *, overwrite):
+def write_complete(path, data):
     staged = tempfile.NamedTemporaryFile(dir=path.parent, prefix=".shiryo-", delete=False)
     source = Path(staged.name)
     try:
@@ -12,9 +12,7 @@ def write_complete(path, data, *, overwrite):
             staged.write(data)
             staged.flush()
             os.fsync(staged.fileno())
-        if overwrite:
-            os.replace(source, path)
-        elif os.name == "nt":
+        if os.name == "nt":
             os.rename(source, path)
         else:
             os.link(source, path)

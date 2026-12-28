@@ -1,4 +1,0 @@
-interface:
-  display_name: "Shiryo · テーマ選択"
-  short_description: "Classic と Kohaku の見本を比べ、新規資料に使う配色を選びます。"
-  default_prompt: "Shiryo の $theme を使って、今のテーマを確認して配色を見比べたいです。"

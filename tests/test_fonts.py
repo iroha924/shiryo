@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import sys
@@ -11,110 +12,116 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin/scripts"))
 from core import fonts
 from render.document import render
-from shiryo import decode, load_report, run
-from core.themes import settings
+from shiryo import load_report, run
 
 
-class FontTests(unittest.TestCase):
+def other_font(name="Sample Sans"):
+    """The bundled font under another name, as earlier versions embedded any chosen family."""
+    faces = {}
+    for weight, suffix in (("400", "Regular"), ("700", "Bold")):
+        with fonts.TTFont(fonts.ASSETS / f"fonts/MPLUS1p-{suffix}.ttf") as font:
+            for record in font["name"].names:
+                if record.nameID in (1, 16):
+                    record.string = name
+            data = io.BytesIO()
+            font.save(data)
+        faces[weight] = data.getvalue()
+    return fonts.pack(name, (fonts.ASSETS / "fonts/OFL.txt").read_text(encoding="utf8"), faces)
+
+
+class StyleTests(unittest.TestCase):
     def setUp(self):
-        temp = TemporaryDirectory(prefix="shiryo-font-")
+        temp = TemporaryDirectory(prefix="shiryo-style-")
         self.addCleanup(temp.cleanup)
         home = patch.dict(os.environ, HOME=temp.name, USERPROFILE=temp.name)
         home.start()
         self.addCleanup(home.stop)
         self.base = Path(temp.name)
-        self.path = self.base / ".config/shiryo/settings.json"
         self.doc = dict(version=1, id="sample", title="検証 AI", summary=dict(title="要約", text="結果"))
         self.input = self.base / "原稿 メモ.json"
         self.input.write_text(json.dumps(self.doc, ensure_ascii=False), encoding="utf-8-sig")
-        self.output = self.base / "比較 資料.html"
-        self.create = SimpleNamespace(action="create", input=self.input, output=self.output,
-                                      source=None, brief=None, browser=None, finish=None)
+        self.args = SimpleNamespace(action="create", input=self.input, output=self.base / "比較 資料.html",
+                                    source=None, brief=None, browser=None, finish=None)
 
-    def test_v1_settings_are_read_only_until_configured(self):
-        self.path.parent.mkdir(parents=True)
-        old = b'{"version":1, "theme":"classic"}'
-        self.path.write_bytes(old)
-        self.assertEqual(settings(decode), dict(version=2, theme="classic", font="M PLUS 1p"))
-        self.assertEqual(self.path.read_bytes(), old)
-        settings(decode, "kohaku")
-        self.assertEqual(settings(decode, font="Zen Maru Gothic")["theme"], "kohaku")
-        self.assertEqual(settings(decode, "classic")["font"], "Zen Maru Gothic")
-        self.assertEqual(settings(decode, font="M PLUS 1p")["theme"], "classic")
-
-    def test_single_family_and_roundtrip(self):
-        self.create.font = "Zen Maru Gothic"
-        run(self.create)
-        self.assertFalse(self.path.exists())
-        raw = self.output.read_text(encoding="utf8")
-        self.assertNotIn("M PLUS 1p", raw)
-        self.assertNotIn("ui-monospace", raw)
-        self.assertIn("SIL OPEN FONT LICENSE", raw)
-        with patch("core.fonts.fetch", side_effect=AssertionError):
-            self.assertEqual(load_report(raw)["font"], self.create.font)
-        with self.assertRaisesRegex(ValueError, "changed"):
-            load_report(raw.replace("Copyright 2021", "Copyright 2020", 1))
-        with self.assertRaisesRegex(ValueError, "changed"):
-            load_report(raw.replace(fonts.DATA + "A", fonts.DATA + "B", 1))
-
-    def test_unsupported_chars_and_sources(self):
-        for name in ["https://example.org", "../font", "bad'font", "", "file://x"]:
-            with self.assertRaises(ValueError):
-                settings(decode, font=name)
-        with patch("core.fonts.download", return_value=b'not metadata'):
-            with self.assertRaises(ValueError):
-                settings(decode, font="Fake")
-        self.assertFalse(self.path.exists())
-        with self.assertRaisesRegex(ValueError, "U\\+1F680"):
-            render({**self.doc, "title":chr(0x1f680)})
-
-    def test_update_previous_generator_with_comparison(self):
-        old = render(dict(self.doc, theme="classic"), "1.9.2")
-        self.input.write_bytes(old.encode())
-        a = self.create
-        a.action, a.show_changes = "update", True
-        a.patch = self.base / "patch.json"
-        a.patch.write_text('{"id":"sample","changes":{"title":"new"}}')
-        self.assertEqual(run(a)["changed"], ["/title"])
-        check = SimpleNamespace(action="check", input=a.output, original=a.input, patch=a.patch)
+    def update(self, raw, changes, name):
+        original = self.base / f"{name}-old.html"
+        original.write_bytes(raw.encode())
+        change = self.base / f"{name}.json"
+        change.write_text(json.dumps(dict(id="sample", changes=changes)), encoding="utf8")
+        output = self.base / f"{name}.html"
+        result = run(SimpleNamespace(**{**vars(self.args), "action": "update", "input": original, "patch": change,
+                                        "output": output, "show_changes": True}))
+        check = SimpleNamespace(action="check", input=output, original=original, patch=change)
         self.assertEqual(run(check)["revision_check"], "verified")
+        return result, load_report(output.read_text(encoding="utf8"))
 
-    def test_old_chars_checked_only_for_comparison(self):
-        self.input.write_bytes(render(dict(self.doc, title="⌘")).encode())
-        a = self.create
-        a.action, a.show_changes = "update", True
-        a.patch = self.base / "patch.json"
-        a.patch.write_text('{"id":"sample","changes":{"font":"Zen Maru Gothic","title":"new"}}')
-        with self.assertRaisesRegex(ValueError, "U\\+2318"):
-            run(a)
-        self.assertFalse(a.output.exists())
-        a.show_changes = False
-        run(a)
-        a.input, a.output = a.output, self.base/"next.html"
-        a.patch.write_text('{"id":"sample","changes":{"theme":"kohaku"}}')
-        with patch("core.fonts.fetch", side_effect=AssertionError):
-            self.assertEqual(run(a)["changed"], ["/theme"])
+    def test_new_reports_share_one_look(self):
+        # Settings saved by earlier versions no longer change anything.
+        settings = self.base / ".config/shiryo/settings.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text('{"version":2,"theme":"kohaku","font":"Zen Maru Gothic"}')
+        run(self.args)
+        doc = load_report(self.args.output.read_text(encoding="utf8"))
+        self.assertEqual((doc["theme"], doc["font"]), ("classic", "M PLUS 1p"))
+        for key, value in (("theme", "kohaku"), ("font", "Zen Maru Gothic")):
+            self.input.write_text(json.dumps({**self.doc, key: value}))
+            self.args.output = self.base / f"{key}.html"
+            with self.assertRaisesRegex(ValueError, f"{key} is always"):
+                run(self.args)
+            self.assertFalse(self.args.output.exists())
 
-    def test_staged_file_closed_before_replace(self):
-        replace = os.replace
+    def test_earlier_look_survives_updates(self):
+        bundle = other_font()
+        raw = render(dict(self.doc, theme="kohaku", font="Sample Sans"), "1.11.11", bundle)
+        self.assertNotIn("M PLUS 1p", raw)
+        self.assertIn("SIL OPEN FONT LICENSE", raw)
+        result, doc = self.update(raw, dict(title="変更"), "kept")
+        self.assertEqual(result["changed"], ["/title"])
+        self.assertEqual((doc["theme"], doc["font"]), ("kohaku", "Sample Sans"))
+        result, doc = self.update(raw, dict(theme="classic", font="M PLUS 1p"), "returned")
+        self.assertEqual((doc["theme"], doc["font"]), ("classic", "M PLUS 1p"))
+        for key, value in (("theme", None), ("font", "Zen Maru Gothic")):
+            with self.assertRaisesRegex(ValueError, f"{key} can only"):
+                self.update(raw, {key: value}, "rejected")
+        with self.assertRaisesRegex(ValueError, "theme can only"):
+            self.update(render(self.doc), dict(theme="kohaku"), "rejected")
+        for old, new in (("Version 1.1", "Version 1.2"), (fonts.DATA + "A", fonts.DATA + "B")):
+            self.assertIn(old, raw)
+            with self.assertRaises(ValueError):
+                load_report(raw.replace(old, new, 1))
+
+    def test_old_input_without_look(self):
+        for generator in ("1.4.2", "1.9.2"):
+            old = render(self.doc if generator == "1.4.2" else dict(self.doc, theme="classic"), generator)
+            result, doc = self.update(old, dict(title="new"), generator)
+            self.assertEqual(result["changed"], ["/title"])
+            self.assertEqual((doc["theme"], doc["font"]), ("classic", "M PLUS 1p"))
+
+    def test_unsupported_chars(self):
+        with self.assertRaisesRegex(ValueError, "U\\+1F680"):
+            render({**self.doc, "title": chr(0x1f680)})
+        with self.assertRaises(ValueError):
+            render({**self.doc, "theme": "../file"})
+
+    def test_staged_file_closed_before_publishing(self):
+        name = "rename" if os.name == "nt" else "link"
+        publish = getattr(os, name)
         create = tempfile.NamedTemporaryFile
         handles = []
+
         def tracked(**kwargs):
             handles.append(create(**kwargs))
             return handles[-1]
+
         def checked(source, target):
             self.assertTrue(handles[-1].closed)
-            replace(source, target)
-        with patch("core.storage.tempfile.NamedTemporaryFile", side_effect=tracked), \
-                patch("core.storage.os.replace", side_effect=checked):
-            settings(decode, "kohaku")
-        self.assertEqual(settings(decode)["theme"], "kohaku")
+            publish(source, target)
 
-    def test_official_metadata_and_font_files(self):
-        def mirror(slug, file, limit):
-            self.assertEqual(slug, "zenmarugothic")
-            return (fonts.ASSETS / "fonts" / slug / file).read_bytes()
-        with patch("core.fonts.download", side_effect=mirror):
-            bundle = fonts.fetch("Zen Maru Gothic")
-        self.assertEqual(set(bundle[1]), {"400", "700"})
-        self.assertIn(ord("検"), fonts.coverage(bundle[0]["family"], bundle))
+        with patch("core.storage.tempfile.NamedTemporaryFile", side_effect=tracked), \
+                patch(f"core.storage.os.{name}", side_effect=checked):
+            run(self.args)
+        self.assertTrue(self.args.output.is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

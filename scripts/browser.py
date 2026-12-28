@@ -8,7 +8,6 @@ from tempfile import TemporaryDirectory
 from validate_plugin import ROOT, require
 
 sys.path.insert(0, str(ROOT / "plugin/scripts"))
-from core.fonts import resolve
 from core.images import attach
 from render.document import render
 from review.checks import HEIGHTS, harness
@@ -313,13 +312,10 @@ def samples(folder):
                 {"image": {"id": "sample", "alt": "検査用の画像"}},
             ]}
             images = attach(doc, [("sample", path)], {})
-        for theme, font in (("classic", "M PLUS 1p"), ("kohaku", "Zen Maru Gothic")):
-            doc.update(theme=theme, font=font)
-            name = key + "-" + theme
-            page = folder / (name + ".html")
-            html = render(doc, bundle=resolve(font, save=False), images=images)
-            page.write_text(harness(html, name), encoding="utf8")
-            yield page
+        doc.update(theme="classic", font="M PLUS 1p")
+        page = folder / (key + ".html")
+        page.write_text(harness(render(doc, images=images), key), encoding="utf8")
+        yield page
 
 
 def check_table_resize(page):
