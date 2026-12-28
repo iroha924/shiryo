@@ -13,15 +13,15 @@
 
 ### 再開する場所
 
-- C01-7 は `feat/c01-bubble` の `9aae26f` から分岐した `feat/c01-sankey` にある。次の起点候補はこの作業ブランチの先端。統合後はそれを含む最新の main を使う。
-- `git status -sb` と `git branch -vv` で現在地を確認し、`git ls-remote origin refs/heads/main refs/heads/feat/c01-sankey` と照合する。基点の `9aae26f` だけでは C01-7 を含まない。[Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順に従い、対象の履歴と差分を確認する。
-- 配布版 1.11.0 の [main の CI](https://github.com/iroha924/shiryo/actions/runs/52277636166) は成功。配布済みは C01-4 までで、HTML の生成形式は 1.11.6。C01-7 の作業ブランチでは 1.11.9 を使う。
+- 次の起点は [C01-7 の実装](https://github.com/iroha924/shiryo/actions/runs/52284157704) `f8e13e4` を含む最新の `main`。統合後は個別の作業ブランチを必要としない。
+- `git status -sb` と `git branch -vv` で変更と追跡先を調べ、`git ls-remote origin refs/heads/main` の結果と手元の `main` を照合する。`git merge-base --is-ancestor f8e13e4 main` が成功しない場合は未統合や履歴の変更を調べ、古い状態で実装を始めない。[Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順を参照。
+- 配布版 1.12.0 で追加するのは [ウォーターフォール](https://github.com/iroha924/shiryo/actions/runs/52279865967)、[バブルチャート](https://github.com/iroha924/shiryo/actions/runs/52282032506)、サンキー図。HTML の生成形式は 1.11.9。ロードマップの 1.11 で予定した C02 と 1.12 の AI 評価は未実装。
 
 ### 最初に確かめること
 
 1. [設計判断の基準](ROADMAP.md#設計判断の基準) と [全版で守ること](ROADMAP.md#全版で守ること)、[C02 の作例](#c02)、[既存の図の入力と操作](plugin/skills/report/references/diagrams.md) を読む。
 2. [ネットワーク図](plugin/scripts/render/network.py) は名前の重複を拒否し、接続先を配列の位置で指定する。C02-1 で同名のサービスをどう識別し、接続先の誤りをどう検出するか、[既存の検査](tests/test_diagrams.py) と照合する。
-3. 実装に入る前に、読者の問い、起点、変更案と対象外、判断が必要な点、検査方法を示す。今回の承認は C01-7 の作業ブランチと CI まで。次の機能や配布には引き継がない。
+3. 実装に入る前に、読者の問い、起点、変更案と対象外、判断が必要な点、検査方法を示す。今回の統合と配布の承認は次の機能には引き継がない。
 
 ## 開発環境と配布
 

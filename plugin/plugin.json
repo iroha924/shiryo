@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "shiryo",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "CSV・Excel・Markdownや評価結果から、自由なタブと図表を備えた単体HTMLを作成・更新・レビューする",
   "author": {
     "name": "iroha924"
