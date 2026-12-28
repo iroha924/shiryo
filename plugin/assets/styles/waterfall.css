@@ -1,0 +1,5 @@
+.plot[data-kind=waterfall] :is(output,td,th){overflow-wrap:anywhere;white-space:normal}
+#tooltip b{overflow-wrap:anywhere}
+.plot[data-kind=waterfall] table{table-layout:fixed}
+.plot[data-kind=waterfall] svg text{font-variant-numeric:tabular-nums}
+@media screen{.plot[data-kind=waterfall] table{min-width:36em}}

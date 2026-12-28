@@ -40,6 +40,78 @@ class PlotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(report(counts()), "1.8.1")
 
+    def test_waterfall(self):
+        chart = dict(kind="waterfall", title="残高", unit="円", steps=[
+            dict(kind="start", label="開始", value=10),
+            dict(kind="delta", label="変動", value=-15),
+            dict(kind="subtotal", label="途中", value=-5),
+            dict(kind="delta", label="変動", value=5),
+            dict(kind="total", label="最後"),
+        ])
+        doc = report(chart, counts())
+        html = render(doc)
+        self.assertEqual(load_report(html), doc)
+        self.assertIn('data-kind="waterfall"', html)
+        self.assertIn('途中</th><td>小計</td><td>—</td><td>-5</td>', html)
+        self.assertIn('最後</th><td>最終</td><td>—</td><td>0</td>', html)
+        with self.assertRaisesRegex(ValueError, "waterfall"):
+            render(doc, "1.11.6")
+        old = render(report(counts()), "1.11.6")
+        self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
+                         "9fe52a0a4a7a11535399789935ddc698a83c29c8e1e15e126d87e66cff73c9ad")
+        self.assertEqual(load_report(old), report(counts()))
+
+    def test_waterfall_checks(self):
+        start = dict(kind="start", label="開始", value=0.1)
+        delta = dict(kind="delta", label="増減", value=0.2)
+        sub = dict(kind="subtotal", label="小計")
+        end = dict(kind="total", label="最終")
+
+        def generate(*steps):
+            return render(report(dict(kind="waterfall", title="差", unit="点", steps=list(steps))))
+
+        html = generate(start, delta, sub, dict(end, value=0.3))
+        self.assertIn('小計</th><td>小計</td><td>—</td><td>0.3</td>', html)
+        for steps in ([start, delta, dict(sub, value=0.2), end],
+                      [start, delta, sub, dict(end, value=0.4)]):
+            with self.assertRaisesRegex(ValueError, "expected 0.3"):
+                generate(*steps)
+        large = [dict(start, value=10**12)]+[dict(delta, value=10**12)]*18
+        for final in (end, dict(end, value=19*10**12)):
+            self.assertIn("<td>19000000000000</td>", generate(*large, final))
+        for steps in ([*large, dict(end, value=18*10**12)], [*large, delta, end],
+                      [start, end], [start, sub, end], [delta, delta, end],
+                      [start, delta, start], [start, delta, end, end], [start, delta, sub],
+                      [start, dict(kind="delta", label="欠損"), end],
+                      [start, dict(delta, label="長"*25), end], [start, delta, dict(end, value=None)]):
+            with self.assertRaises(ValueError):
+                generate(*steps)
+        for value in (None, True, 10**12+1, float("inf")):
+            with self.assertRaises(ValueError):
+                generate(start, dict(delta, value=value), end)
+
+    def test_waterfall_update(self):
+        chart = dict(kind="waterfall", title="在庫", unit="個", steps=[
+            dict(kind="start", label="開始", value=100), dict(kind="delta", label="出荷", value=-20),
+            dict(kind="total", label="残り")])
+        doc = report(chart, counts())
+        raw = render(doc)
+        chart["steps"][1]["value"] = -15
+        with TemporaryDirectory() as folder:
+            src, patch, dest = (Path(folder)/name for name in ("old.html", "patch.json", "new.html"))
+            src.write_bytes(raw.encode("utf8"))
+            changes = dict(pages=dict(results=dict(blocks=doc["pages"]["results"]["blocks"])))
+            patch.write_text(json.dumps(dict(id="sample", changes=changes)), encoding="utf8")
+            run(SimpleNamespace(action="update", input=src, patch=patch, output=dest, finish=None,
+                                browser=None, brief=None, source=None))
+            updated = dest.read_text(encoding="utf8")
+            self.assertEqual(src.read_bytes(), raw.encode("utf8"))
+            self.assertEqual(load_report(updated)["pages"], doc["pages"])
+            self.assertIn("累計 80 個", raw)
+            self.assertIn("累計 85 個", updated)
+            self.assertEqual(raw.split('<figure class="plot"')[2].split("</figure>")[0],
+                             updated.split('<figure class="plot"')[2].split("</figure>")[0])
+
     def test_confusion(self):
         chart = dict(kind="confusion", title="判定", labels=["A&B", "C", "D"],
                      counts=[[1, 999999999, 0], [2, 1, 0], [0, 0, 0]])

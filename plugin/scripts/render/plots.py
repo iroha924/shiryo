@@ -488,9 +488,101 @@ def confusion(data, group):
             '<small>割合は正解ごとの行合計を基準にしています。合計が0件の行は「—」で示します。</small></figure>')
 
 
+def waterfall_steps(steps):
+    array(steps, 3, 20)
+    result = []
+    balance = Decimal(0)
+    with localcontext() as context:
+        context.prec = 350
+        for i, step in enumerate(steps):
+            fields(step, "label kind", "value")
+            text(step["label"], 24)
+            kind = step["kind"]
+            allowed = ("start",) if i == 0 else ("total",) if i == len(steps)-1 else ("delta", "subtotal")
+            require(kind in allowed, f"invalid waterfall step {i+1}")
+            before = balance if kind == "delta" else Decimal(0)
+            if kind in ("start", "delta"):
+                number(step.get("value"))
+                balance += Decimal(str(step["value"]))
+            elif "value" in step:
+                value = step["value"]
+                require(type(value) in (int, float) and abs(value) <= 19*10**12,
+                        "invalid waterfall check value")
+                require(Decimal(str(value)) == balance,
+                        f"waterfall step {i+1}: expected {balance}, got {value}")
+            result.append((before, balance))
+    require(any(step["kind"] == "delta" for step in steps), "waterfall requires a delta")
+    return result
+
+
+def waterfall(data):
+    steps, unit = data["steps"], data["unit"]
+    text(unit, 16)
+    levels = waterfall_steps(steps)
+    low, high = bounds([end for _, end in levels])
+    pitch = max(108, 660//len(steps))
+    width = pitch*len(steps)+104
+    items, rows = [], []
+
+    def y(value):
+        return 272-232*float((value-low)/(high-low))
+
+    def display(value):
+        if not value:
+            return "0"
+        raw = format(value, "f")
+        return raw.rstrip("0").rstrip(".") if "." in raw else raw
+
+    middle = 0 if low < 0 < high else (low+high)/2
+    for tick in (low, middle, high):
+        pos = y(tick)
+        if tick == middle and min(pos-40, 272-pos) < 22:
+            continue
+        items.append(f'<path class="guide" d="M88 {pos}H{width-16}"/>'
+                     f'<text x="78" y="{pos+5}" text-anchor="end">{tick:.4g}</text>')
+    kinds = {"start": "開始", "delta": "増減", "subtotal": "小計", "total": "最終"}
+    items.append(f'<path d="M88 {y(0)}H{width-16}" stroke="var(--muted)"/>')
+    for i, (step, (before, end)) in enumerate(zip(steps, levels)):
+        label, kind = step["label"], step["kind"]
+        delta = kind == "delta"
+        change = Decimal(str(step["value"])) if delta else Decimal(0)
+        amount = ("+" if change > 0 else "") + display(change) if delta else "—"
+        balance = display(end)
+        name = f"{i+1}　{label}"
+        rows.append([name, kinds[kind], amount, balance])
+        info = (f"増減 {amount} {unit}　" if delta else "") + f"累計 {balance} {unit}"
+        attrs = mark([i], name, info)
+        center = 88 + pitch*(i+.5)
+        top, bottom = sorted((y(before), y(end)))
+        color = "c5"
+        if delta:
+            color = "c1" if change > 0 else "c2" if change < 0 else "muted"
+        if i+1 < len(steps):
+            items.append(f'<path d="M{center+31} {y(end)}h{pitch-62}" stroke="var(--muted)" stroke-dasharray="4 3"/>')
+        height = bottom-top
+        hit = max(height, 22)
+        value = amount if delta else balance
+        if len(value) > 10:
+            value = ("増加" if change > 0 else "減少") if delta else kinds[kind]
+        caption = label if len(label) <= 5 else f"{i+1}　{kinds[kind]}"
+        items.append(f'<rect class="wf-bar" x="{center-31}" y="{top}" width="62" height="{height}" '
+                     f'fill="var(--{color})" rx="2"/>')
+        if height < 1:
+            items.append(f'<path d="M{center-31} {top}h62" stroke="var(--{color})" stroke-width="2"/>')
+        items.append(f'<rect x="{center-31}" y="{(top+bottom-hit)/2}" width="62" height="{hit}" '
+                     f'fill="transparent" {attrs}/>'
+                     f'<text x="{center}" y="{top-13}" text-anchor="middle">{value}</text>'
+                     f'<text x="{center}" y="307" text-anchor="middle">{escape(caption)}</text>')
+    body = (f'<div class="axes">単位　{escape(unit)}　｜　破線は直前の累計</div>'
+            + canvas(data["title"], width, 328, items))
+    return body, ["項目", "区分", f"増減（{unit}）", f"累計（{unit}）"], rows
+
+
 def plot(data):
     require(isinstance(data, dict), "expected chart object")
-    if data.get("kind") == "histogram":
+    if data.get("kind") == "waterfall":
+        fields(data, "title kind unit steps")
+    elif data.get("kind") == "histogram":
         fields(data, "title kind unit edges values")
     elif data.get("kind") == "boxplot":
         fields(data, "title kind unit series")
@@ -502,7 +594,9 @@ def plot(data):
         fields(data, "title kind unit labels series")
     text(data["title"], 100)
     kind = data["kind"]
-    if kind == "histogram":
+    if kind == "waterfall":
+        body, headers, rows = waterfall(data)
+    elif kind == "histogram":
         body, headers, rows = histogram(data)
     elif kind == "boxplot":
         body, headers, rows = boxplot(data)
@@ -530,7 +624,8 @@ def plot(data):
             body, headers, rows = heatmap(data)
         else:
             body, headers, rows = bars(data)
-    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1, "boxplot": 6, "histogram": 9}[kind]
+    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1, "boxplot": 6, "histogram": 9,
+            "waterfall": 6}[kind]
     title = data["title"]
     caption = title if kind in ("scatter", "pie", "radar") else f'{title}（{data["unit"]}）'
     return (f'<figure class="plot" data-kind="{kind}"><h2>{ICONS[icon]}{escape(title)}</h2>{body}'

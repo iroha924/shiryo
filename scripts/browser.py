@@ -17,6 +17,17 @@ CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' 
 MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
+WATERFALL = dict(kind="waterfall", title="在庫の増減", unit="個", steps=[
+    dict(kind="start", label="月初", value=100),
+    dict(kind="delta", label="入荷", value=30),
+    dict(kind="delta", label="出荷", value=-50),
+    dict(kind="subtotal", label="小計", value=80),
+    dict(kind="delta", label="返品", value=5),
+    dict(kind="delta", label="調整", value=0),
+    dict(kind="total", label="月末", value=85),
+])
+
+
 CONFUSION = dict(kind="confusion", title="問い合わせの自動分類", labels=["配送", "返品", "支払い", "その他"],
                  counts=[[42, 3, 1, 4], [2, 24, 0, 4], [1, 1, 17, 1], [0, 0, 0, 0]])
 
@@ -48,6 +59,25 @@ def samples(folder):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
         if key == "preview-g01":
+            doc["pages"]["waterfall"] = {"label": "増減", "blocks": [
+                {"chart": WATERFALL},
+                {"chart": dict(WATERFALL, title="残高", steps=[
+                    dict(kind="start", label="開始", value=10),
+                    dict(kind="delta", label="変動", value=-15),
+                    dict(kind="delta", label="変動", value=5),
+                    dict(kind="total", label="最終"),
+                ])},
+                {"chart": dict(WATERFALL, title="変化なし", steps=[
+                    dict(kind="start", label="開始", value=0),
+                    dict(kind="delta", label="長"*24, value=0),
+                    dict(kind="total", label="最終"),
+                ])},
+                {"chart": dict(WATERFALL, title="桁差", steps=[
+                    dict(kind="start", label="開始", value=10**12),
+                    dict(kind="delta", label="微増", value=5e-324),
+                    dict(kind="total", label="最終"),
+                ])},
+            ]}
             doc["pages"]["confusion"] = {"label": "混同行列", "blocks": [
                 {"chart": CONFUSION}, {"chart": CONFUSION},
             ]}
@@ -130,6 +160,50 @@ def check_table_resize(page):
                 Math.abs(table.offsetWidth - expected) > 1) throw Error('table resize')
         }
     }""")
+
+
+def check_waterfall(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=waterfall]').click()
+    plots = frame.locator('[data-kind=waterfall]')
+    cases = [
+        (0, 130, [(0, 100), (100, 130), (130, 80), (0, 80), (80, 85), (85, 85), (0, 85)]),
+        (-5, 10, [(0, 10), (10, -5), (-5, 0), (0, 0)]),
+    ]
+    for j, (low, high, expected) in enumerate(cases):
+        plot = plots.nth(j)
+        for i, (before, after) in enumerate(expected):
+            bar = plot.locator(".wf-bar").nth(i)
+            top = 272-232*(max(before, after)-low)/(high-low)
+            height = 232*abs(after-before)/(high-low)
+            require(abs(float(bar.get_attribute("y"))-top) < .001 and
+                    abs(float(bar.get_attribute("height"))-height) < .001, "waterfall geometry")
+            target = plot.locator("[data-tip]").nth(i)
+            for action in ("click", "Enter"):
+                if action == "click":
+                    target.click(timeout=5000)
+                else:
+                    target.press("Enter")
+                row = plot.locator("details tr.selected-row")
+                require(row.evaluate("r=>r.sectionRowIndex") == i, "wrong waterfall row")
+                delta = "—" if i == 0 or i == len(expected)-1 or (j == 0 and i == 3) else str(after-before)
+                if delta not in ("—", "0") and after > before:
+                    delta = "+"+delta
+                require(row.locator("td").all_text_contents()[1:] == [delta, str(after)], "waterfall values")
+                info = plot.locator("output").inner_text()
+                require(f"累計 {after} 個" in info and (delta == "—" or f"増減 {delta} 個" in info),
+                        "waterfall readout")
+                target.press("Escape")
+                require(not plots.locator("tr.selected-row").count(), "waterfall reset")
+
+    for chart in (plots.nth(2), plots.nth(3)):
+        target = chart.locator("[data-tip]").nth(1)
+        target.click(timeout=5000)
+        require(chart.locator("tr.selected-row").evaluate("row=>row.sectionRowIndex") == 1,
+                "waterfall small delta")
+        require(chart.locator("output").evaluate("el=>el.scrollWidth <= el.clientWidth+1"),
+                "waterfall readout width")
+        target.press("Escape")
 
 
 def check_confusion(page):
@@ -305,6 +379,7 @@ def verify_browser():
                         require(screen == dict(width=w, height=h, sections=sections, failures=[]),
                                 f"{path.stem}: {screen}")
                     if path.stem.startswith("preview-g01-"):
+                        check_waterfall(page)
                         check_confusion(page)
                         check_histogram(page)
                         check_boxplot(page)
@@ -320,6 +395,12 @@ def verify_browser():
                         check_print_resize(page)
                     if path.stem.startswith("preview-g01-"):
                         page.frames[1].evaluate("""() => {
+                            for (const chart of document.querySelectorAll('[data-kind=waterfall]')) {
+                                const table = chart.querySelector('details table')
+                                if (!table.offsetHeight || table.scrollWidth > chart.clientWidth+1 ||
+                                    !chart.querySelector('.wf-bar').getBoundingClientRect().width)
+                                    throw Error('waterfall print')
+                            }
                             const parts = document.querySelectorAll('.cm-split .cm-print table')
                             if (parts.length !== 3) throw Error('confusion print columns')
                             for (const part of parts) {

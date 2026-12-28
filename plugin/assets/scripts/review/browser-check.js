@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -373,7 +373,7 @@ async function measure(window) {
         }
         const marks = chart.querySelectorAll('[data-tip]')
         if (!marks.length) {
-          if (chart.dataset.kind === 'histogram') failures.push(section + ' missing histogram')
+          if (['histogram','waterfall'].includes(chart.dataset.kind)) failures.push(section + ' missing ' + chart.dataset.kind)
           continue
         }
         const targets = new Set([marks[0], marks[marks.length-1]])
@@ -382,6 +382,18 @@ async function measure(window) {
         if (plot) {
           const index = [...panel.querySelectorAll('figure.plot')].indexOf(chart)
           const input = source.pages[section].blocks.filter(block=>block.chart)[index].chart
+          if (input.kind === 'waterfall') {
+            const rows = chart.querySelectorAll('details tbody tr')
+            if (marks.length !== input.steps.length || rows.length !== input.steps.length)
+              failures.push(section + ' waterfall length')
+            input.steps.forEach((step,i)=>{
+              const mark = marks[i], cells = rows[i]?.cells
+              if (mark?.dataset.rows !== String(i) || cells?.[0]?.textContent !== (i+1)+'　'+step.label ||
+                  (step.kind === 'delta' && Number(cells?.[2]?.textContent) !== step.value))
+                failures.push(section + ' waterfall row ' + i)
+              if (mark) targets.add(mark)
+            })
+          }
           if (input.kind === 'histogram') {
             const {edges, values} = input
             bins = edges.slice(1).map((end,i)=>values.flatMap((value,row)=>
