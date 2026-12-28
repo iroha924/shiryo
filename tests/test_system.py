@@ -30,6 +30,30 @@ def report(*figures):
                     {"diagram": dict(id=f"system-{i}", system=data)} for i, data in enumerate(figures)])))
 
 
+def check_routes(test, lines, result):
+    """Routes meet their services, stay clear of others and never share a segment."""
+    horizontal, vertical = [], []
+    for i, ((a, b), points) in enumerate(zip(lines, result["routes"])):
+        for node, (x, y) in ((a, points[0]), (b, points[-1])):
+            left, top, w, h = result["nodes"][node]
+            test.assertIn(x, (left, left+w))
+            test.assertTrue(top < y < top+h)
+        for (x, y), (z, w) in zip(points, points[1:]):
+            test.assertTrue(x == z or y == w)
+            for left, top, width, height in result["nodes"].values():
+                test.assertFalse(max(x, z) > left and min(x, z) < left+width
+                                 and max(y, w) > top and min(y, w) < top+height)
+            if y == w:
+                horizontal.append((y, min(x, z), max(x, z), i))
+            else:
+                vertical.append((x, min(y, w), max(y, w), i))
+            test.assertTrue(0 <= min(x, z) and max(x, z) <= result["width"] and max(y, w) <= result["height"])
+    for segments in (horizontal, vertical):
+        for j, (level, start, end, i) in enumerate(segments):
+            for other, begin, stop, k in segments[:j]:
+                test.assertFalse(i != k and level == other and start < stop and begin < end)
+
+
 class SystemTests(unittest.TestCase):
     def test_render(self):
         doc = report(system(), system())
@@ -99,7 +123,7 @@ class SystemTests(unittest.TestCase):
         self.assertEqual(load_report(updated)["pages"]["first"]["blocks"][1], doc["pages"]["first"]["blocks"][1])
 
     def test_names(self):
-        from render.system import wrap
+        from render.routes import wrap
         for name, expected in [
             ("Authentication", ["Authentication"]),
             ("Cloud Run 予約管理", ["Cloud Run", "予約管理"]),
@@ -113,7 +137,8 @@ class SystemTests(unittest.TestCase):
             self.assertNotIn(wrap(name)[-1][0], "ﾞﾟ\u3099ー")
 
     def test_routes(self):
-        from render.system import layout
+        from render.routes import layout
+        from render.system import SPACING
         rng = random.Random(7)
         for _ in range(300):
             columns = [[] for _ in range(rng.randint(1, 4))]
@@ -122,27 +147,8 @@ class SystemTests(unittest.TestCase):
             size = sum(map(len, columns))
             pairs = [tuple(rng.sample(range(size), 2)) for _ in range(rng.randint(1, 16))]
             lines = [line for a, b in pairs for line in ((a, b), (b, a))]
-            result = layout(columns, [rng.choice([60, 132]) for _ in columns], lines)
-            horizontal, vertical = [], []
-            for i, ((a, b), points) in enumerate(zip(lines, result["routes"])):
-                for node, (x, y) in ((a, points[0]), (b, points[-1])):
-                    left, top, w, h = result["nodes"][node]
-                    self.assertIn(x, (left, left+w))
-                    self.assertTrue(top < y < top+h)
-                for (x, y), (z, w) in zip(points, points[1:]):
-                    self.assertTrue(x == z or y == w)
-                    for left, top, width, height in result["nodes"].values():
-                        self.assertFalse(max(x, z) > left and min(x, z) < left+width
-                                         and max(y, w) > top and min(y, w) < top+height)
-                    if y == w:
-                        horizontal.append((y, min(x, z), max(x, z), i))
-                    else:
-                        vertical.append((x, min(y, w), max(y, w), i))
-                    self.assertTrue(0 <= min(x, z) and max(x, z) <= result["width"] and max(y, w) <= result["height"])
-            for segments in (horizontal, vertical):
-                for j, (level, start, end, i) in enumerate(segments):
-                    for other, begin, stop, k in segments[:j]:
-                        self.assertFalse(i != k and level == other and start < stop and begin < end)
+            result = layout(columns, [rng.choice([60, 132]) for _ in columns], lines, SPACING)
+            check_routes(self, lines, result)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 .sys-zone rect{fill:var(--surface,#fff);fill-opacity:.55;stroke:color-mix(in srgb,var(--muted) 65%,var(--surface,#fff));stroke-width:1.2}
 .sys-zone text{text-anchor:start;font-size:13px;font-weight:700;fill:var(--ink)}
 .system .sys-gate{fill:var(--surface,#fff);stroke-width:1.6;stroke-dasharray:none}
-.system .flow-edge text{paint-order:stroke;stroke-dasharray:none;stroke:var(--surface,#fff);stroke-width:4px;font-weight:700}
+.routed .flow-edge text{paint-order:stroke;stroke-dasharray:none;stroke:var(--surface,#fff);stroke-width:4px;font-weight:700}
 .changes:has([data-connection]) em{display:inline-block;white-space:nowrap;font-style:normal;font-size:12px;border:1px solid currentColor;border-radius:5px;padding:0 6px;margin-left:8px}
 .changes [data-connection] strong{display:inline!important}
 .changes [data-connection] i{display:block;font-style:normal}
@@ -10,16 +10,16 @@
  #report .viewer .network-wrap:has([data-wide]){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,auto) minmax(168px,1fr);gap:12px;max-width:none}
  .network-wrap:has([data-wide]) .changes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;align-content:start}
  .network-wrap:has([data-wide]) .changes li:nth-child(2){border-top:0}
- #report .viewer .system .flow-node:is(.branch,.terminal):not(.active){fill:var(--base);stroke:color-mix(in srgb,var(--muted) 42%,var(--base))}
- #report .viewer .system .flow-node.terminal text{fill:var(--ink)}
- #report .viewer .system .flow-edge text{fill:var(--ink)}
- #report .viewer .system .flow-edge.linked text{fill:var(--rust)}
+ #report .viewer .routed .flow-node:is(.branch,.terminal):not(.active){fill:var(--base);stroke:color-mix(in srgb,var(--muted) 42%,var(--base))}
+ #report .viewer .routed .flow-node.terminal text{fill:var(--ink)}
+ #report .viewer .routed .flow-edge text{fill:var(--ink)}
+ #report .viewer .routed .flow-edge.linked text{fill:var(--rust)}
 }
 @media print{
- .network-wrap:has(.system){grid-template-columns:minmax(0,1fr)}
+ .network-wrap:has(.routed){grid-template-columns:minmax(0,1fr)}
  .changes [data-connection]{break-inside:avoid}
- .viewer .diagram:has(.system){break-inside:avoid}
- .viewer .diagram:has(.system) svg{width:min(100%,var(--natural));max-width:none;max-height:220mm}
+ .viewer .diagram:has(.routed){break-inside:avoid}
+ .viewer .diagram:has(.routed) svg{width:min(100%,var(--natural));max-width:none;max-height:220mm}
  .viewer .diagram:has([data-wide]) svg{width:100%}
- .viewer figure:has(.system)>p{display:block!important}
+ .viewer figure:has(.routed)>p{display:block!important}
 }

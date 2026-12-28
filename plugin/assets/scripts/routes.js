@@ -1,10 +1,13 @@
 
 ;(()=>{
- for(const graph of report.querySelectorAll('.flow.system')){
+ for(const graph of report.querySelectorAll('.flow.routed')){
   const viewer=graph.closest('.viewer')
   const edges=[...graph.querySelectorAll('.flow-edge')]
   const nodes=[...graph.querySelectorAll('.flow-node')]
+  const columns=[...graph.querySelectorAll('.er-column')]
   const notes=[...viewer.querySelectorAll('.changes li')]
+  // Keep numbers and counts above the arrows that move along a selected route.
+  for(const edge of edges)edge.append(...edge.querySelectorAll(':scope>:is(circle,rect,text)'))
   let pinned=null
   function mark(preview){
    const note=pinned || preview
@@ -21,8 +24,10 @@
      node.classList.toggle('dim',!ends.has(node.dataset.node))
     }
    }
+   const shown=new Set(edges.filter(edge=>edge.matches('.linked')).map(edge=>edge.dataset.connection))
+   for(const column of columns)column.classList.toggle('linked',column.dataset.connections.split(' ').some(i=>shown.has(i)))
    for(const item of notes){
-    item.classList.toggle('linked',edges.some(edge=>edge.matches('.linked') && edge.dataset.connection===item.dataset.connection))
+    item.classList.toggle('linked',shown.has(item.dataset.connection))
     item.setAttribute('aria-pressed',String(item===pinned))
    }
   }

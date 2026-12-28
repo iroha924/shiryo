@@ -47,6 +47,43 @@ def tall_system():
                              for i in range(7)])
 
 
+def column(name, kind=None, pk=False):
+    return dict(name=name, **(dict(type=kind) if kind else {}), **(dict(pk=True) if pk else {}))
+
+
+def relation(child, columns, parent, references, count="0..*", parents="1"):
+    return {"from": child, "columns": columns, "to": parent, "references": references,
+            "from_count": count, "to_count": parents}
+
+
+ER = dict(title="注文のデータ", description="架空の通販サイトの例です。注文ごとに1件以上の明細があります。", tables=[
+    dict(name="顧客", columns=[column("顧客ID", "整数", True), column("氏名", "文字列"), column("紹介者ID", "整数")]),
+    dict(name="注文", columns=[column("注文ID", "整数", True), column("顧客ID", "整数"), column("注文日", "日付")]),
+    dict(name="注文明細", columns=[column("注文ID", "整数", True), column("行番号", "整数", True),
+                                column("商品ID", "整数"), column("数量", "整数")]),
+    dict(name="商品", columns=[column("商品ID", "整数", True), column("商品名", "文字列"), column("価格", "数値")]),
+    dict(name="返品", columns=[column("返品ID", "整数", True), column("注文ID", "整数"), column("行番号", "整数")]),
+], relations=[
+    relation("注文", ["顧客ID"], "顧客", ["顧客ID"]),
+    relation("注文明細", ["注文ID"], "注文", ["注文ID"], "1..*"),
+    relation("注文明細", ["商品ID"], "商品", ["商品ID"]),
+    relation("返品", ["注文ID", "行番号"], "注文明細", ["注文ID", "行番号"], "0..1"),
+    relation("顧客", ["紹介者ID"], "顧客", ["顧客ID"], "0..*", "0..1"),
+])
+
+
+def dense_er():
+    """Reach the limits of tables, relations, columns and name lengths."""
+    return dict(title="全体のデータ", description="12表と16本の関係です。",
+                tables=[dict(name=f"{i:02}"+"表"*22 if i == 5 else f"table_{i:02}", columns=[
+                    column("id", "bigint", True), column("W"*24 if i == 7 else "parent_id", "bigint"),
+                    column("長"*24 if i == 3 else "name", "長"*12 if i == 3 else "text"), column("code"),
+                    column("updated_at", "timestamp")]) for i in range(12)],
+                relations=[relation(f"table_{a:02}", [key], f"table_{b:02}", ["id"], "0..*", "0..1") for a, b, key in (
+                    [(i, 0, "parent_id") for i in (1, 2, 3, 4, 6, 8, 9, 10)] + [(i, i-1, "code") for i in (2, 3, 4, 9, 10, 11)]
+                    + [(0, 0, "parent_id"), (11, 1, "parent_id")])])
+
+
 SANKEY = dict(kind="sankey", title="受付から完了までの流れ", unit="件", stages=[
     [dict(name="受付")],
     [dict(name="窓口", reason="本人確認の書類を待っているため、5件を保留"), dict(name="オンライン")],
@@ -188,6 +225,10 @@ def samples(folder):
                 {"diagram": dict(id="system-auth", system=SYSTEM)},
                 {"diagram": dict(id="system-all", system=dense_system())},
                 {"diagram": dict(id="system-tall", system=tall_system())},
+            ]}
+            doc["pages"]["er"] = {"label": "データ", "blocks": [
+                {"diagram": dict(id="er-order", er=ER)},
+                {"diagram": dict(id="er-all", er=dense_er())},
             ]}
         if key == "preview-g03":
             path = folder / "sample.png"
@@ -542,13 +583,69 @@ def check_system(page):
     page.keyboard.press("Escape")
 
 
+def check_er(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=er]').click()
+    viewer = frame.locator('[data-diagram=er-order]')
+    notes = viewer.locator('.changes li')
+
+    def columns():
+        return viewer.locator('.er-column.linked').evaluate_all("""items => items.map(item =>
+            item.closest('.flow-node').getAttribute('aria-label') + '.' + item.lastElementChild.textContent)""")
+
+    for i, link in enumerate(ER["relations"]):
+        notes.nth(i).click()
+        require(viewer.locator('.flow-edge.linked').evaluate_all("e => e.map(x => x.dataset.connection)") == [str(i)],
+                f"er relation {i}")
+        expected = {f'{link["from"]}.{name}' for name in link["columns"]} | {f'{link["to"]}.{name}' for name in link["references"]}
+        require(set(columns()) == expected and len(columns()) == len(expected), f"er columns {i}: {columns()}")
+        counts = viewer.locator('.flow-edge.linked text').all_text_contents()
+        require(counts == [str(i+1), link["from_count"], link["to_count"]], f"er counts {i}")
+    require(not frame.locator('[data-diagram=er-all] .linked').count(), "er isolation")
+    viewer.locator('.flow-node[aria-label="注文明細"]').press("Enter")
+    require(viewer.locator('.changes li.linked').count() == 3, "er table")
+    page.keyboard.press("Escape")
+    page.mouse.move(0, 0)
+    viewer.locator('.flow-node[aria-label="注文明細"]').blur()
+    require(not viewer.locator('.linked').count(), "er reset")
+    frame.evaluate("""() => {
+        for (const graph of document.querySelectorAll('.flow.er')) {
+            for (const edge of graph.querySelectorAll('.flow-edge')) {
+                if (edge.lastElementChild.matches('.moving-arrow')) throw Error('er count covered')
+                for (const gap of edge.querySelectorAll('.er-gap')) {
+                    if (gap.nextElementSibling.getBBox().width > gap.getBBox().width + 1) throw Error('er count width')
+                }
+            }
+            for (const node of graph.querySelectorAll('.flow-node')) {
+                const box = node.querySelector('rect').getBBox()
+                for (const text of node.querySelectorAll('text')) {
+                    const part = text.getBBox()
+                    if (part.x < box.x + 4 || part.x + part.width > box.x + box.width - 4 ||
+                        part.y < box.y || part.y + part.height > box.y + box.height) throw Error('er text ' + text.textContent)
+                }
+                for (const row of node.querySelectorAll('.er-column')) {
+                    const parts = [...row.children].map(text => text.getBBox()).sort((a, b) => a.x - b.x)
+                    if (parts.some((part, i) => i && part.x < parts[i-1].x + parts[i-1].width + 2)) throw Error('er row overlap')
+                }
+            }
+        }
+    }""")
+    frame.locator('#find-open').click()
+    frame.locator('#find-box input').fill("紹介者ID")
+    frame.locator('.find-list [data-hit]').first.wait_for()
+    require(frame.locator('.find-list [data-hit]').count() == 2, "er search")
+    page.keyboard.press("Enter")
+    require(viewer.locator('.find-hit').is_visible(), "er search result")
+    page.keyboard.press("Escape")
+
+
 def check_system_print(page):
     page.frames[1].evaluate("""() => {
-        for (const viewer of document.querySelectorAll('.viewer:has(.system)')) {
-            const svg = viewer.querySelector('.system').getBoundingClientRect()
+        for (const viewer of document.querySelectorAll('.viewer:has(.routed)')) {
+            const svg = viewer.querySelector('.routed').getBoundingClientRect()
             const list = viewer.querySelector('.changes').getBoundingClientRect()
             const hint = viewer.querySelector('figure>p')
-            const graph = viewer.querySelector('.system')
+            const graph = viewer.querySelector('.routed')
             if (svg.height > 832 || !graph.hasAttribute('data-wide') && svg.width > graph.viewBox.baseVal.width + 1)
                 throw Error('system print size')
             if (!svg.height || list.top < svg.bottom || !hint.offsetHeight ||
@@ -622,7 +719,8 @@ def check_selection(browser, folder):
 def check_full_screen(browser, folder):
     doc = dict(version=1, id="full", title="構成", summary=dict(title="概要", text="検証用"), pages=dict(
         first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
-        second=dict(label="全体", blocks=[{"diagram": dict(id="system-all", system=dense_system())}])))
+        second=dict(label="全体", blocks=[{"diagram": dict(id="system-all", system=dense_system())}]),
+        third=dict(label="データ", blocks=[{"diagram": dict(id="er-all", er=dense_er())}])))
     path = folder / "full.html"
     path.write_text(render(doc), encoding="utf8")
     with browser.new_page(offline=True, viewport=dict(width=1920, height=1080)) as page:
@@ -655,7 +753,12 @@ def check_full_screen(browser, folder):
         page.mouse.up()
         require(frame.evaluate("el => el.scrollLeft") > 100, "system drag")
         require(viewer.locator('.flow-edge.linked').count() == 2, "system selection after drag")
-    print("system full screen ok")
+        page.goto(path.as_uri() + "#diagrams/item/er-all/light")
+        page.reload()
+        require(viewer.get_attribute("data-diagram") == "er-all", "er full screen")
+        viewer.locator('.changes li').last.click()
+        require(viewer.locator('.er-column.linked').count() == 2 and not errors, f"er full screen {errors}")
+    print("full screen ok")
 
 
 def check_print_resize(page):
@@ -721,6 +824,7 @@ def verify_browser():
                         check_code(page)
                     if path.stem.startswith("preview-g02-"):
                         check_system(page)
+                        check_er(page)
                     if path.stem.startswith("preview-g03-"):
                         check_table_resize(page)
                         require(not errors, f"{path.stem}: {errors}")

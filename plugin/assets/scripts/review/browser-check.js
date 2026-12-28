@@ -194,7 +194,7 @@ async function measure(window) {
           const columns = [...figure.querySelectorAll('.actor')].map(n=>n.getBoundingClientRect())
           if (columns.length && columns.at(-1).right-columns[0].left < frame.clientWidth*.7)
             failures.push('fullscreen actors too close')
-          const system = frame.querySelector('.system')
+          const system = frame.querySelector('.routed')
           if (!system && marks.length>=5 && height < frame.clientHeight*.72) failures.push('fullscreen drawing height')
           if (frame.scrollWidth>frame.clientWidth+1 || frame.scrollHeight>frame.clientHeight+1)
             failures.push('fullscreen clipping')
@@ -315,7 +315,7 @@ async function measure(window) {
       const lines = [...range.getClientRects()]
       if (lines.length && lines.at(-1).top - lines[0].top > 8) failures.push(section + ' short last line: ' + node.data.slice(-10))
     }
-    for (const graph of panel.querySelectorAll('.network,.system')) {
+    for (const graph of panel.querySelectorAll('.network,.routed')) {
       const nodes = [...graph.querySelectorAll('.flow-node rect')].map(rect => rect.getBBox())
       for (const edge of graph.querySelectorAll('.flow-edge')) {
         const route = edge.querySelector('.route')

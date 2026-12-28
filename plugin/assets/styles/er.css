@@ -1,0 +1,12 @@
+.er .flow-node text{font-size:13px;font-weight:400;text-anchor:start}
+.viewer .er .flow-node .er-table{font-size:14px;font-weight:700;text-anchor:middle}
+.viewer .er .flow-node .er-key{font-size:10px;font-weight:700}
+.viewer .er .flow-node .er-type{font-size:12px;text-anchor:end;fill:var(--muted)}
+.er .er-rule{fill:none;stroke:inherit}
+.er .er-gap{fill:var(--wash,#fff);stroke:none}
+.er .er-badge{fill:var(--surface,#fff);stroke-width:1.2}
+.viewer .er .flow-edge .er-number{font-size:10px}
+.viewer .er .flow-edge text{stroke:none}
+@media screen{
+ #report .viewer .er .er-column.linked text{fill:var(--rust);text-decoration:underline}
+}
