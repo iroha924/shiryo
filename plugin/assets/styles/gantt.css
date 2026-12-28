@@ -1,0 +1,28 @@
+.viewer .gantt text{font-size:12px;font-weight:400;text-anchor:start;stroke:none;fill:var(--ink);font-variant-numeric:tabular-nums}
+.viewer .gantt .gantt-name,.viewer .gantt .gantt-no{font-size:13px}
+.viewer .gantt .gantt-no{text-anchor:end;fill:var(--muted)}
+.viewer .gantt .right{text-anchor:end}
+.viewer .gantt :is(.gantt-tick,.gantt-title,.gantt-now){font-size:11px;fill:var(--muted)}
+.viewer .gantt .gantt-group{font-weight:700}
+.viewer .gantt .gantt-state{font-size:11px;font-weight:700;fill:var(--rust)}
+.gantt .gantt-paper{fill:var(--surface,#fff)}
+.gantt .gantt-head{fill:color-mix(in srgb,var(--ink) 9%,var(--surface,#fff))}
+.gantt .gantt-band{fill:color-mix(in srgb,var(--ink) 4%,var(--surface,#fff))}
+.gantt .gantt-row{fill:transparent;stroke:none}
+.gantt :is(.gantt-line,.gantt-grid,.gantt-rule,.gantt-today){fill:none;pointer-events:none}
+.gantt .gantt-line{stroke:color-mix(in srgb,var(--ink) 9%,var(--surface,#fff))}
+.gantt .gantt-grid{stroke:color-mix(in srgb,var(--ink) 7%,var(--surface,#fff))}
+.gantt .gantt-grid.major,.gantt .gantt-rule{stroke:color-mix(in srgb,var(--ink) 22%,var(--surface,#fff))}
+.gantt .gantt-today{stroke:var(--rust);stroke-width:1.2;stroke-dasharray:4 3}
+.viewer .gantt .flow-node .gantt-bar{rx:1px;fill:color-mix(in srgb,var(--ink) 16%,var(--surface,#fff));stroke:color-mix(in srgb,var(--ink) 55%,var(--surface,#fff));stroke-width:1}
+.gantt .gantt-done{fill:color-mix(in srgb,var(--ink) 62%,var(--surface,#fff));stroke:none}
+.viewer .gantt .flow-node .gantt-box{fill:none;stroke:none}
+.gantt .gantt-mark{fill:var(--ink);stroke:none}
+.viewer .gantt .flow-edge>.route{stroke-width:1.2}
+@media screen{
+ #report .viewer .gantt .flow-node{fill:none;stroke:none}
+ .gantt .flow-node.active .gantt-row{fill:color-mix(in srgb,var(--rust) 12%,transparent)}
+ #report .viewer .gantt .flow-node:focus-visible .gantt-row{stroke:var(--rust);stroke-width:1.6}
+ .viewer .gantt .flow-node:is(.active) .gantt-name{font-weight:700}
+ #report .viewer .gantt .flow-edge.linked>.route{stroke-width:2}
+}

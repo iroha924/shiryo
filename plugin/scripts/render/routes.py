@@ -174,9 +174,9 @@ def path(points):
     return f"{result}L{z} {w}", length+abs(z-x)+abs(w-y)
 
 
-def drawing(kind, plan, description):
+def drawing(kind, plan, description, listed=True):
     # Wide drawings use the full width, with their relations listed below.
-    wide = ' data-wide=""' if plan["width"] > 640 else ""
+    wide = ' data-wide=""' if listed and plan["width"] > 640 else ""
     return [f'<svg class="flow routed {kind}"{wide} style="--natural:{plan["width"]}px" '
             f'viewBox="0 0 {plan["width"]} {plan["height"]}" role="group" aria-label="{escape(description)}">',
             '<defs><marker id="arrow" viewBox="0 0 10 10" orient="auto" refX="9" refY="5" markerWidth="6" markerHeight="6">'

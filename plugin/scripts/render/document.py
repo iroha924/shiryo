@@ -14,11 +14,13 @@ from render.sections import panels, page_icon, check_options, keys, page_html, r
 from core.images import verify_assets
 from core import ASSETS
 from render.er import er
+from render.gantt import gantt
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.10"
-ROUTED = (GENERATOR,)
+GENERATOR = "1.11.11"
+GANTT = (GENERATOR,)
+ROUTED = ("1.11.10",) + GANTT
 SANKEY = ("1.11.9",) + ROUTED
 BUBBLE = ("1.11.8",) + SANKEY
 WATERFALL = ("1.11.7",) + BUBBLE
@@ -174,6 +176,12 @@ def diagrams(doc, generator, identifier=None):
         data = doc["er"]
         content = er(data)
         parts.append(figure(12, data["title"], "PK 主キー、FK 外部キー。線の端は鳥の足記法（○は0、縦線は1、三つ又は多）", content, data["description"]))
+    if "gantt" in doc:
+        data = doc["gantt"]
+        content = gantt(data)
+        hint = "棒の濃い部分は進捗、◆はマイルストーン、縦の破線は基準日。作業を選ぶと先行と後続を強調"
+        parts.append(figure(12, data["title"], hint if "as_of" in data else hint.replace("、縦の破線は基準日", ""),
+                            content, data["description"]))
     if generator in VIEWERS:
         if identifier:
             prefix = f"fig-{identifier}-"
@@ -242,13 +250,14 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     diagram_ids = set()
 
     def inline_diagram(data):
-        fields(data, "id", "flow network sequence system er")
+        fields(data, "id", "flow network sequence system er gantt")
         identifier = data["id"]
         require(isinstance(identifier, str) and ID.fullmatch(identifier), "invalid diagram id")
         require(identifier not in diagram_ids, "duplicate diagram id")
         require(len(data) == 2, "expected one diagram kind")
         for kind in ("system", "er"):
             require(kind not in data or generator in ROUTED, f"{kind} requires generator 1.11.10 or later")
+        require("gantt" not in data or generator in GANTT, "gantt requires generator 1.11.11 or later")
         diagram_ids.add(identifier)
         validate_diagram(data)
         return diagrams(data, generator, identifier)
@@ -259,7 +268,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     )
     diagram_kinds = {kind for page in doc.get("pages", {}).values() for block in page["blocks"]
                      if isinstance(block, dict) and isinstance(block.get("diagram"), dict) for kind in block["diagram"]}
-    routed = diagram_kinds & {"system", "er"}
+    routed = diagram_kinds & {"system", "er", "gantt"}
     chart_kinds = [block["chart"].get("kind") for page in doc.get("pages", {}).values()
                    for block in page["blocks"] if isinstance(block, dict) and isinstance(block.get("chart"), dict)]
     require("sankey" not in chart_kinds or generator in SANKEY, "sankey requires generator 1.11.9 or later")
@@ -470,6 +479,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extra += asset("styles/routes.css")
     if "er" in diagram_kinds:
         extra += asset("styles/er.css")
+    if "gantt" in diagram_kinds:
+        extra += asset("styles/gantt.css")
     if "confusion" in chart_kinds:
         extra += asset("styles/confusion.css")
     if "sankey" in chart_kinds:

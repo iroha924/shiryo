@@ -1,6 +1,7 @@
 """Run the report's own interactive and print checks in offline Chromium."""
 import json
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -86,6 +87,41 @@ def dense_er():
                 relations=[relation(f"table_{a:02}", [key], f"table_{b:02}", ["id"], "0..*", "0..1") for a, b, key in (
                     [(i, 0, "parent_id") for i in (1, 2, 3, 4, 6, 8, 9, 10)] + [(i, i-1, "code") for i in (2, 3, 4, 9, 10, 11)]
                     + [(0, 0, "parent_id"), (11, 1, "parent_id")])])
+
+
+def task(id, name, group, start, end, progress=None, after=(), milestone=False):
+    result = dict(id=id, name=name, group=group, start=start, end=end)
+    if progress is not None:
+        result["progress"] = progress
+    if after:
+        result["after"] = list(after)
+    if milestone:
+        result["milestone"] = True
+    return result
+
+
+GANTT = dict(title="検索基盤の移行計画", description="架空の計画。索引の再構築が遅れており、並行稼働の開始日に影響する。", as_of="2027-02-10", tasks=[
+    task("scope", "移行範囲の確定", "設計", "2027-01-12", "2027-01-18", 100),
+    task("schema", "索引スキーマの設計", "設計", "2027-01-19", "2027-01-29", 100, ["scope"]),
+    task("review", "設計レビュー", "設計", "2027-01-29", "2027-01-29", 100, ["schema"], True),
+    task("reindex", "索引の再構築", "実装", "2027-02-01", "2027-02-08", 70, ["review"]),
+    task("api", "検索 API の改修", "実装", "2027-02-01", "2027-02-17", 40, ["review"]),
+    task("dual", "新旧の並行稼働", "移行", "2027-02-08", "2027-02-26", 10, ["reindex", "api"]),
+    task("load", "負荷試験", "移行", "2027-02-18", "2027-02-24", 0, ["api"]),
+    task("cutover", "切り替え判定", "移行", "2027-03-01", "2027-03-01", 0, ["dual", "load"], True),
+    task("remove", "旧索引の撤去", "移行", "2027-03-02", "2027-03-05", 0, ["cutover"]),
+])
+
+
+def dense_gantt():
+    """Every limit at once: 30 long names over two years with 40 dependencies."""
+    tasks = []
+    for i in range(30):
+        start = date(2026, 4, 1)+timedelta(i*22)
+        end = start+timedelta([20, 45, 0, 90][i % 4])
+        after = [f"t{j}" for j in (i-1, i-5) if j >= 0][:2 if i < 16 else 1]
+        tasks.append(task(f"t{i}", f"{i+1:02}"+"長"*22, f"工程{i//6+1}", str(start), str(end), i*7 % 101, after))
+    return dict(title="全作業", description="上限の件数を確かめる架空の計画。", as_of="2027-03-15", tasks=tasks)
 
 
 SANKEY = dict(kind="sankey", title="受付から完了までの流れ", unit="件", stages=[
@@ -233,6 +269,12 @@ def samples(folder):
             doc["pages"]["er"] = {"label": "データ", "blocks": [
                 {"diagram": dict(id="er-order", er=ER)},
                 {"diagram": dict(id="er-all", er=dense_er())},
+            ]}
+            doc["pages"]["gantt"] = {"label": "日程", "blocks": [
+                {"diagram": dict(id="gantt-plan", gantt=GANTT)},
+                {"diagram": dict(id="gantt-all", gantt=dense_gantt())},
+                {"diagram": dict(id="gantt-one", gantt=dict(title="単独", description="1日だけの計画。", tasks=[
+                    dict(id="only", name="障害訓練", start="2027-01-12", end="2027-01-12")]))},
             ]}
         if key == "preview-g03":
             path = folder / "sample.png"
@@ -646,16 +688,82 @@ def check_er(page):
     page.keyboard.press("Escape")
 
 
+def check_gantt(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=gantt]').click()
+    viewer = frame.locator('[data-diagram=gantt-plan]')
+    nodes = viewer.locator('.flow-node')
+    tasks = GANTT["tasks"]
+    for mode in ("light", "dark"):
+        frame.evaluate("mode => document.documentElement.dataset.mode === mode || document.getElementById('mode').click()", mode)
+        for i, item in enumerate(tasks):
+            nodes.nth(i).locator('.gantt-name').click()
+            near = {i} | {n for n, other in enumerate(tasks)
+                          if other["id"] in item.get("after", []) or item["id"] in other.get("after", [])}
+            shown = viewer.evaluate("""el => {
+                const probe = document.createElement('i')
+                probe.style.color = 'var(--rust)'
+                el.append(probe)
+                const accent = getComputedStyle(probe).color
+                probe.remove()
+                const active = getComputedStyle(el.querySelector('.flow-node.active .gantt-row')).fill
+                const other = getComputedStyle(el.querySelector('.flow-node:not(.active) .gantt-row')).fill
+                return {
+                    near: [...el.querySelectorAll('.flow-node')].flatMap((node, i) => node.matches('.dim') ? [] : [i]),
+                    lines: [...el.querySelectorAll('.flow-edge.linked .route')].map(path => getComputedStyle(path))
+                        .every(style => style.stroke === accent && style.markerEnd.includes('arrow')),
+                    row: active !== other,
+                }
+            }""")
+            require(shown == dict(near=sorted(near), lines=True, row=True), f"gantt {mode} task {i+1}: {shown}")
+    require(not frame.locator('[data-diagram=gantt-all] :is(.linked,.active)').count(), "gantt isolation")
+    nodes.nth(3).press("Enter")
+    require(nodes.nth(3).get_attribute("aria-pressed") == "true", "gantt keyboard")
+    page.keyboard.press("Escape")
+    page.mouse.move(0, 0)
+    nodes.nth(3).blur()
+    require(not viewer.locator('.linked,.active,.dim').count(), "gantt reset")
+    frame.evaluate("""() => {
+        for (const graph of document.querySelectorAll('.flow.gantt')) {
+            const paper = graph.viewBox.baseVal
+            const edge = Number(graph.querySelector('.gantt-rule').getAttribute('d').match(/^M([\\d.]+)/)[1])
+            for (const text of graph.querySelectorAll('text')) {
+                const box = text.getBBox()
+                if (text.textContent && (box.x < 0 || box.x + box.width > paper.width || box.y + box.height > paper.height + 1))
+                    throw Error('gantt text outside ' + text.textContent)
+            }
+            for (const row of [graph, ...graph.querySelectorAll('.flow-node')]) {
+                const own = row === graph ? '.gantt-title' : 'text'
+                const parts = [...row.querySelectorAll(own)].filter(text => text.textContent).map(text => text.getBBox())
+                    .sort((a, b) => a.x - b.x)
+                if (parts.some((part, i) => i && part.x < parts[i-1].x + parts[i-1].width + 4)) throw Error('gantt columns overlap')
+                if (parts.at(-1).x + parts.at(-1).width > edge) throw Error('gantt table width')
+            }
+            const lines = {}
+            for (const tick of graph.querySelectorAll('.gantt-tick')) (lines[tick.getAttribute('y')] ??= []).push(tick.getBBox())
+            for (const ticks of Object.values(lines))
+                if (ticks.some((box, i) => i && box.x < ticks[i-1].x + ticks[i-1].width + 1)) throw Error('gantt ticks overlap')
+            if (!graph.querySelector('.gantt-tick')) throw Error('gantt ticks')
+        }
+    }""")
+    frame.locator('#find-open').click()
+    frame.locator('#find-box input').fill("負荷試験")
+    frame.locator('.find-list [data-hit]').first.wait_for()
+    page.keyboard.press("Enter")
+    require(viewer.locator('.find-hit').is_visible(), "gantt search result")
+    page.keyboard.press("Escape")
+
+
 def check_system_print(page):
     page.frames[1].evaluate("""() => {
         for (const viewer of document.querySelectorAll('.viewer:has(.routed)')) {
             const svg = viewer.querySelector('.routed').getBoundingClientRect()
-            const list = viewer.querySelector('.changes').getBoundingClientRect()
+            const list = viewer.querySelector('.changes')?.getBoundingClientRect()
             const hint = viewer.querySelector('figure>p')
             const graph = viewer.querySelector('.routed')
             if (svg.height > 832 || !graph.hasAttribute('data-wide') && svg.width > graph.viewBox.baseVal.width + 1)
                 throw Error('system print size')
-            if (!svg.height || list.top < svg.bottom || !hint.offsetHeight ||
+            if (!svg.height || list && list.top < svg.bottom || !hint.offsetHeight ||
                 svg.right > viewer.getBoundingClientRect().right + 1) throw Error('system print')
         }
     }""")
@@ -783,7 +891,8 @@ def check_full_screen(browser, folder):
     doc = dict(version=1, id="full", title="構成", summary=dict(title="概要", text="検証用"), pages=dict(
         first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
         second=dict(label="全体", blocks=[{"diagram": dict(id="system-all", system=dense_system())}]),
-        third=dict(label="データ", blocks=[{"diagram": dict(id="er-all", er=dense_er())}])))
+        third=dict(label="データ", blocks=[{"diagram": dict(id="er-all", er=dense_er())}]),
+        fourth=dict(label="日程", blocks=[{"diagram": dict(id="gantt-plan", gantt=GANTT)}])))
     path = folder / "full.html"
     path.write_text(render(doc), encoding="utf8")
     with browser.new_page(offline=True, viewport=dict(width=1920, height=1080)) as page:
@@ -821,6 +930,14 @@ def check_full_screen(browser, folder):
         require(viewer.get_attribute("data-diagram") == "er-all", "er full screen")
         viewer.locator('.changes li').last.click()
         require(viewer.locator('.er-column.linked').count() == 2 and not errors, f"er full screen {errors}")
+        page.goto(path.as_uri() + "#diagrams/item/gantt-plan/dark")
+        page.reload()
+        require(viewer.get_attribute("data-diagram") == "gantt-plan", "gantt full screen")
+        viewer.locator('.flow-node').nth(3).click()
+        require(viewer.locator('.flow-edge.linked').count() == 2 and not errors, f"gantt full screen {errors}")
+        size = viewer.locator('.gantt-name').first.evaluate(
+            "el => parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a")
+        require(size > 14, f"gantt full screen text {size}")
     print("full screen ok")
 
 
@@ -888,6 +1005,7 @@ def verify_browser():
                     if path.stem.startswith("preview-g02-"):
                         check_system(page)
                         check_er(page)
+                        check_gantt(page)
                     if path.stem.startswith("preview-g03-"):
                         check_table_resize(page)
                         require(not errors, f"{path.stem}: {errors}")
