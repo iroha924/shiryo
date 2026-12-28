@@ -2,7 +2,7 @@
 #present-open:hover{border-color:currentColor;box-shadow:0 2px 8px #100a051a}
 #report #find-open{margin-left:8px}
 #report #tabs{margin-right:148px}
-#report:has(.viewer.expanded) #present-open,#present-bar[hidden]{display:none}
+#report:has(.viewer.expanded) #present-open,#present-bar[hidden],.case-origin button[hidden]{display:none}
 :is(#present-open,#present-box,#present-bar) svg{width:20px;height:20px;flex:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
 #present-box,#present-bar{color:var(--ink);background:var(--surface,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 48px #20130624}
 #present-box{width:min(520px,88vw);max-height:84vh;padding:26px 30px;overflow:auto}

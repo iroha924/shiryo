@@ -645,6 +645,10 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     }.items():
                         require(drill.count(old) == 1, "unexpected drill runtime")
                         drill = drill.replace(old, new)
+                if generator in PRESENT:
+                    old = "  origin={mark,from,y,before,change}\n"
+                    require(drill.count(old) == 1, "unexpected drill runtime")
+                    drill = drill.replace(old, old + "  back.dataset.from=from\n  back.hidden=false\n")
                 js += drill
                 extra += asset("styles/drill.css")
             for old, new in {

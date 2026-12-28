@@ -43,6 +43,8 @@
   // A disabled button would swallow the arrow keys while it holds the focus.
   prev.setAttribute('aria-disabled',String(step===0))
   next.setAttribute('aria-disabled',String(step===show.length-1))
+  const back=document.querySelector('.case-origin button')
+  if(back)back.hidden=!show.includes(Number(back.dataset.from))
  }
  function go(n){
   if(n<0 || n>=show.length)return
@@ -70,6 +72,7 @@
   saved=show=null
   root.classList.remove('presenting')
   bar.hidden=true
+  document.querySelector('.case-origin button')?.removeAttribute('hidden')
   selectTab(tab,false)
   if(kept){
    places.clear()
@@ -98,6 +101,8 @@
  function target(element){
   const jump=element.closest?.('.jump')
   if(jump)return sections.indexOf(jump.hash.slice(1))
+  const back=element.closest?.('.case-origin button')
+  if(back)return Number(back.dataset.from)
   if(element.closest?.('[data-drill]'))return Number(document.querySelector('.cases').closest('[role=tabpanel]').id.slice(4))
  }
  function follow(event){
@@ -112,11 +117,15 @@
   if(n>=0)go(n)
  }
  addEventListener('click',follow,true)
- // Whether the focused part uses the left and right keys itself.
- function busy(element){
-  if(element.closest('input,select,textarea,.mind'))return true
+ // Whether the focused part uses the key itself.
+ function busy(element,key){
+  if(element.closest('input,select,textarea'))return true
+  const pages=key.startsWith('Page')
+  if(!pages && element.closest('.mind'))return true
   for(let p=element;p && p!==document.body;p=p.parentElement){
-   if(p.scrollWidth>p.clientWidth+1 && /auto|scroll/.test(getComputedStyle(p).overflowX))return true
+   const style=getComputedStyle(p)
+   if(!/auto|scroll/.test(pages?style.overflowY:style.overflowX))continue
+   if(pages?key==='PageUp'?p.scrollTop>0:p.scrollTop+p.clientHeight<p.scrollHeight-1:p.scrollWidth>p.clientWidth+1)return true
   }
   return false
  }
@@ -128,7 +137,7 @@
   const bottom=scrollY+innerHeight>=root.scrollHeight-2
   // Remote controls send the page keys: read a long chapter to its end first.
   const move={ArrowLeft:-1,ArrowRight:1,PageUp:scrollY<=0?-1:0,PageDown:bottom?1:0}[event.key]
-  if(move && !busy(event.target)){event.preventDefault();event.stopPropagation();go(step+move);return}
+  if(move && !busy(event.target,event.key)){event.preventDefault();event.stopPropagation();go(step+move);return}
   follow(event)
  },true)
 })()
