@@ -175,7 +175,7 @@ async function measure(window) {
         for (const edge of viewer.querySelectorAll('.flow-edge')) {
           const path = edge.querySelector('.route')
           if (edge.querySelector('use')?.getAttribute('href') !== '#'+path.id ||
-              !window.getComputedStyle(path).markerEnd.includes('#fig-'+id+'-arrow'))
+              !edge.closest('.er') && !window.getComputedStyle(path).markerEnd.includes('#fig-'+id+'-arrow'))
             failures.push(id+' arrow reference')
         }
       }

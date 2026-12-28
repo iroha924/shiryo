@@ -4,10 +4,10 @@ from html import escape
 from core.model import array, fields, require, text
 from render.routes import Spacing, drawing, layout, path, units
 
-SPACING = Spacing(port=16, track=10, margin=28, pad=34, title=8, gap=24, stub=62)
-HEAD = 32
+SPACING = Spacing(port=16, track=10, margin=24, pad=24, title=8, gap=24, stub=48)
+HEAD = 28
 ROW = 20
-COUNTS = {"1": "1件", "0..1": "0件または1件", "0..*": "0件以上", "1..*": "1件以上"}
+COUNTS = ("1", "0..1", "0..*", "1..*")
 
 
 def check(data):
@@ -92,22 +92,25 @@ def arrange_tables(sizes, lines):
 
 
 def reference(table, columns):
-    return f"{table}.{columns[0]}" if len(columns) == 1 else f"{table}（{', '.join(columns)}）"
+    return f"{table}.{columns[0]}" if len(columns) == 1 else f"{table} ({', '.join(columns)})"
 
 
-def tally(x, y, value):
-    size = 12 if len(value) == 1 else 26
-    return (f'<rect class="er-gap" x="{x-size/2:g}" y="{y-6}" width="{size}" height="12"/>'
-            f'<text x="{x}" y="{y+4}">{value}</text>')
+def ending(x, y, side, value):
+    """Draw crow's foot notation outward from a table edge: maximum first, then minimum."""
+    many = value.endswith("*")
+    shape = f"M{x+side*12} {y}L{x} {y-6}M{x+side*12} {y}L{x} {y+6}" if many else f"M{x+side*7} {y-5}v10"
+    least = x+side*(16 if many else 12)
+    zero = f'<circle cx="{least}" cy="{y}" r="4"/>' if value.startswith("0") else ""
+    return f'<g class="er-end"><path d="{shape}{"" if zero else f"M{least} {y-5}v10"}"/>{zero}</g>'
 
 
 def er(data):
     tables = check(data)
     index = {name: i for i, name in enumerate(tables)}
-    sizes = [HEAD+ROW*len(columns)+8 for columns in tables.values()]
+    sizes = [HEAD+ROW*len(columns) for columns in tables.values()]
     lines = [(index[link["from"]], index[link["to"]]) for link in data["relations"]]
     columns = arrange_tables(sizes, lines)
-    spans = [max(14*units(name)+28, *(58+13*units(c["name"])+(16+12*units(c["type"]) if "type" in c else 0)
+    spans = [max(13*units(name)+24, *(58+13*units(c["name"])+(20+12*units(c["type"]) if "type" in c else 0)
                                       for c in items.values())) for name, items in tables.items()]
     widths = [max(120, *(-(-int(spans[n]+1)//2)*2 for n in nodes)) for nodes in columns]
     plan = layout(columns, widths, lines, SPACING, sizes)
@@ -120,31 +123,32 @@ def er(data):
         end = 1 if points[-2][0] > z else -1
         parts.append(f'<g class="flow-edge" data-from="n{a}" data-to="n{b}" data-connection="{i}">'
                      f'<path class="route" id="edge{i}" pathLength="100" d="{route}"/>'
-                     f'<circle class="er-badge" cx="{x+side*13}" cy="{y}" r="7"/>'
-                     f'<text class="er-number" x="{x+side*13}" y="{y+3.5}">{i+1}</text>'
-                     + tally(x+side*36, y, link["from_count"]) + tally(z+end*27, w, link["to_count"]) + '</g>')
-        child, parent = link["from"], link["to"]
-        origin = "参照する側の" if child == parent else ""
-        notes.append(f'<li data-connection="{i}"><b>{i+1}</b><span><strong>{escape(reference(child, link["columns"]))} → '
-                     f'{escape(reference(parent, link["references"]))}</strong>'
-                     f'<i>「{escape(parent)}」1件につき{origin}「{escape(child)}」は{COUNTS[link["from_count"]]}</i>'
-                     f'<i>「{escape(child)}」1件につき参照先の「{escape(parent)}」は{COUNTS[link["to_count"]]}</i></span></li>')
+                     + ending(x, y, side, link["from_count"]) + ending(z, w, end, link["to_count"])
+                     + f'<rect class="er-gap" x="{x+side*31-8}" y="{y-6}" width="16" height="12"/>'
+                     f'<text x="{x+side*31}" y="{y+4}">{i+1}</text></g>')
+        notes.append(f'<li data-connection="{i}"><b>{i+1}</b><span><strong>{escape(reference(link["from"], link["columns"]))} → '
+                     f'{escape(reference(link["to"], link["references"]))}</strong>'
+                     f'<i>{link["from_count"]} : {link["to_count"]}</i></span></li>')
     for n, (name, items) in enumerate(tables.items()):
         x, y, w, h = plan["nodes"][n]
-        rows = []
+        rows, spoken = [], []
         for row, (column, item) in enumerate(items.items()):
-            line = y+HEAD+ROW*row+18
+            top = y+HEAD+ROW*row
+            line = top+14
             used = [str(i) for i, link in enumerate(data["relations"])
                     if link["from"] == name and column in link["columns"] or link["to"] == name and column in link["references"]]
             foreign = any(link["from"] == name and column in link["columns"] for link in data["relations"])
             keys = " ".join(["PK"]*bool(item.get("pk"))+["FK"]*foreign)
+            spoken.append(" ".join(filter(None, [column, item.get("type"), keys])))
             rows.append(f'<g class="er-column" data-connections="{" ".join(used)}" data-keys="{keys}">'
-                        + (f'<text class="er-key" x="{x+10}" y="{line}">{keys}</text>' if keys else "")
+                        f'<path class="er-row" d="M{x+1} {top+1}h{w-2}v{ROW-1}h{2-w}Z"/>'
+                        + (f'<text class="er-key" x="{x+7}" y="{line}">{keys}</text>' if keys else "")
                         + (f'<text class="er-type" x="{x+w-10}" y="{line}">{escape(item["type"])}</text>' if "type" in item else "")
                         + f'<text x="{x+46}" y="{line}">{escape(column)}</text></g>')
         parts.append(f'<g class="flow-node" tabindex="0" role="button" aria-pressed="false" data-node="n{n}" '
-                     f'aria-label="{escape(name)}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6"/>'
-                     f'<path class="er-rule" d="M{x} {y+HEAD}H{x+w}"/>'
-                     f'<text class="er-table" x="{x+w/2:g}" y="{y+21}">{escape(name)}</text>{"".join(rows)}</g>')
+                     f'aria-label="{escape(name)}　{escape("、".join(spoken))}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6"/>'
+                     f'<path class="er-head" d="M{x+.5} {y+.5}h{w-1}v{HEAD-.5}h{1-w}Z"/>'
+                     f'<text class="er-table" x="{x+10}" y="{y+19}">{escape(name)}</text>{"".join(rows)}'
+                     f'<path class="er-rule" d="M{x} {y+HEAD}h{w}M{x+40} {y+HEAD}V{y+h}"/></g>')
     return ('<div class="network-wrap"><div class="diagram scroll">'+"".join(parts)+'</svg></div>'
             '<ul class="changes">'+"".join(notes)+'</ul></div>')

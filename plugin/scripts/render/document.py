@@ -172,8 +172,7 @@ def diagrams(doc, generator, identifier=None):
     if "er" in doc:
         data = doc["er"]
         content = er(data)
-        parts.append(figure(12, data["title"], "PKは主キー、FKは外部キー。矢印は参照先を指し、両端は相手1件に対する件数。"
-                            "クリックで固定、余白で解除", content, data["description"]))
+        parts.append(figure(12, data["title"], "PK 主キー、FK 外部キー。線の端は鳥の足記法（○は0、縦線は1、三つ又は多）", content, data["description"]))
     if generator in VIEWERS:
         if identifier:
             prefix = f"fig-{identifier}-"

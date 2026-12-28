@@ -10,6 +10,7 @@ Spacing = namedtuple("Spacing", "port track margin pad title gap stub")
 def units(value):
     """Estimate the width in full-width characters."""
     return sum(0 if unicodedata.category(c)[0] == "M" else .95 if c in "MWmw@%" else
+               .8 if c.isascii() and c.isupper() else
                .6 if unicodedata.east_asian_width(c) in ("Na", "H") else 1 for c in value)
 
 

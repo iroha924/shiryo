@@ -56,28 +56,32 @@ def relation(child, columns, parent, references, count="0..*", parents="1"):
             "from_count": count, "to_count": parents}
 
 
-ER = dict(title="注文のデータ", description="架空の通販サイトの例です。注文ごとに1件以上の明細があります。", tables=[
-    dict(name="顧客", columns=[column("顧客ID", "整数", True), column("氏名", "文字列"), column("紹介者ID", "整数")]),
-    dict(name="注文", columns=[column("注文ID", "整数", True), column("顧客ID", "整数"), column("注文日", "日付")]),
-    dict(name="注文明細", columns=[column("注文ID", "整数", True), column("行番号", "整数", True),
-                                column("商品ID", "整数"), column("数量", "整数")]),
-    dict(name="商品", columns=[column("商品ID", "整数", True), column("商品名", "文字列"), column("価格", "数値")]),
-    dict(name="返品", columns=[column("返品ID", "整数", True), column("注文ID", "整数"), column("行番号", "整数")]),
+ER = dict(title="受注スキーマ", description="架空の通販システム。注文は1件以上の明細を持ち、返品は明細単位で受け付ける。", tables=[
+    dict(name="customers", columns=[column("id", "bigint", True), column("email", "varchar"), column("referrer_id", "bigint"),
+                                    column("created_at", "timestamptz")]),
+    dict(name="orders", columns=[column("id", "bigint", True), column("customer_id", "bigint"), column("status", "varchar"),
+                                 column("ordered_at", "timestamptz")]),
+    dict(name="order_items", columns=[column("order_id", "bigint", True), column("line_no", "int", True),
+                                      column("product_id", "bigint"), column("quantity", "int"), column("unit_price", "numeric")]),
+    dict(name="products", columns=[column("id", "bigint", True), column("sku", "varchar"), column("name", "varchar"),
+                                   column("price", "numeric")]),
+    dict(name="returns", columns=[column("id", "bigint", True), column("order_id", "bigint"), column("line_no", "int"),
+                                  column("reason", "text")]),
 ], relations=[
-    relation("注文", ["顧客ID"], "顧客", ["顧客ID"]),
-    relation("注文明細", ["注文ID"], "注文", ["注文ID"], "1..*"),
-    relation("注文明細", ["商品ID"], "商品", ["商品ID"]),
-    relation("返品", ["注文ID", "行番号"], "注文明細", ["注文ID", "行番号"], "0..1"),
-    relation("顧客", ["紹介者ID"], "顧客", ["顧客ID"], "0..*", "0..1"),
+    relation("orders", ["customer_id"], "customers", ["id"]),
+    relation("order_items", ["order_id"], "orders", ["id"], "1..*"),
+    relation("order_items", ["product_id"], "products", ["id"]),
+    relation("returns", ["order_id", "line_no"], "order_items", ["order_id", "line_no"], "0..1"),
+    relation("customers", ["referrer_id"], "customers", ["id"], "0..*", "0..1"),
 ])
 
 
 def dense_er():
     """Reach the limits of tables, relations, columns and name lengths."""
     return dict(title="全体のデータ", description="12表と16本の関係です。",
-                tables=[dict(name=f"{i:02}"+"表"*22 if i == 5 else f"table_{i:02}", columns=[
+                tables=[dict(name=f"{i:02}"+"表"*22 if i == 5 else "ACCOUNT_GROUP_OWNER_CODE" if i == 7 else f"table_{i:02}", columns=[
                     column("id", "bigint", True), column("W"*24 if i == 7 else "parent_id", "bigint"),
-                    column("長"*24 if i == 3 else "name", "長"*12 if i == 3 else "text"), column("code"),
+                    column("長"*24 if i == 3 else "name", "長"*12 if i == 3 else "text"), column("ACCOUNT_GROUP_OWNER_CODE" if i == 8 else "code", "NVARCHAR(20)" if i == 8 else None),
                     column("updated_at", "timestamp")]) for i in range(12)],
                 relations=[relation(f"table_{a:02}", [key], f"table_{b:02}", ["id"], "0..*", "0..1") for a, b, key in (
                     [(i, 0, "parent_id") for i in (1, 2, 3, 4, 6, 8, 9, 10)] + [(i, i-1, "code") for i in (2, 3, 4, 9, 10, 11)]
@@ -591,7 +595,7 @@ def check_er(page):
 
     def columns():
         return viewer.locator('.er-column.linked').evaluate_all("""items => items.map(item =>
-            item.closest('.flow-node').getAttribute('aria-label') + '.' + item.lastElementChild.textContent)""")
+            item.closest('.flow-node').querySelector('.er-table').textContent + '.' + item.lastElementChild.textContent)""")
 
     for i, link in enumerate(ER["relations"]):
         notes.nth(i).click()
@@ -599,14 +603,18 @@ def check_er(page):
                 f"er relation {i}")
         expected = {f'{link["from"]}.{name}' for name in link["columns"]} | {f'{link["to"]}.{name}' for name in link["references"]}
         require(set(columns()) == expected and len(columns()) == len(expected), f"er columns {i}: {columns()}")
-        counts = viewer.locator('.flow-edge.linked text').all_text_contents()
-        require(counts == [str(i+1), link["from_count"], link["to_count"]], f"er counts {i}")
+        ends = viewer.locator('.flow-edge.linked .er-end').evaluate_all("""ends => ends.map(end => {
+            const zero = end.querySelector('circle')
+            return (zero ? '0' : '1') + (end.firstChild.getAttribute('d').includes('L') ? '..*' : zero ? '..1' : '')
+        })""")
+        require(ends == [link["from_count"], link["to_count"]], f"er notation {i}: {ends}")
+        require(notes.nth(i).locator('i').inner_text() == f'{link["from_count"]} : {link["to_count"]}', f"er counts {i}")
     require(not frame.locator('[data-diagram=er-all] .linked').count(), "er isolation")
-    viewer.locator('.flow-node[aria-label="注文明細"]').press("Enter")
+    viewer.locator('.flow-node[aria-label^="order_items"]').press("Enter")
     require(viewer.locator('.changes li.linked').count() == 3, "er table")
     page.keyboard.press("Escape")
     page.mouse.move(0, 0)
-    viewer.locator('.flow-node[aria-label="注文明細"]').blur()
+    viewer.locator('.flow-node[aria-label^="order_items"]').blur()
     require(not viewer.locator('.linked').count(), "er reset")
     frame.evaluate("""() => {
         for (const graph of document.querySelectorAll('.flow.er')) {
@@ -624,14 +632,14 @@ def check_er(page):
                         part.y < box.y || part.y + part.height > box.y + box.height) throw Error('er text ' + text.textContent)
                 }
                 for (const row of node.querySelectorAll('.er-column')) {
-                    const parts = [...row.children].map(text => text.getBBox()).sort((a, b) => a.x - b.x)
+                    const parts = [...row.querySelectorAll('text')].map(text => text.getBBox()).sort((a, b) => a.x - b.x)
                     if (parts.some((part, i) => i && part.x < parts[i-1].x + parts[i-1].width + 2)) throw Error('er row overlap')
                 }
             }
         }
     }""")
     frame.locator('#find-open').click()
-    frame.locator('#find-box input').fill("紹介者ID")
+    frame.locator('#find-box input').fill("referrer_id")
     frame.locator('.find-list [data-hit]').first.wait_for()
     require(frame.locator('.find-list [data-hit]').count() == 2, "er search")
     page.keyboard.press("Enter")

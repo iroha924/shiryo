@@ -43,10 +43,12 @@ class ErTests(unittest.TestCase):
                          [("n1", "n0", "0"), ("n1", "n0", "1"), ("n2", "n1", "2")])
         rows = re.findall(r"<li.*?</li>", first)
         self.assertIn("注文.顧客ID → 顧客.顧客ID", rows[0])
-        self.assertIn("「顧客」1件につき「注文」は0件以上", rows[0])
-        self.assertIn("「注文」1件につき参照先の「顧客」は1件", rows[0])
-        self.assertIn("「注文」1件につき参照先の「顧客」は0件または1件", rows[1])
-        self.assertIn("「注文」1件につき「注文明細」は1件以上", rows[2])
+        self.assertEqual([re.search("<i>(.*?)</i>", row)[1] for row in rows], ["0..* : 1", "0..* : 0..1", "1..* : 1"])
+        self.assertIn('aria-label="注文明細　注文ID PK FK、行番号 PK"', first)
+        # Each end draws its maximum, then a bar or a circle for its minimum.
+        ends = [(shape.count("L") == 2, zero != "") for shape, zero in
+                re.findall(r'<g class="er-end"><path d="([^"]+)"/>(<circle[^>]*>)?</g>', first)]
+        self.assertEqual(ends, [(True, True), (False, False), (True, True), (False, True), (True, False), (False, False)])
         keys = re.findall(r'<g class="er-column" data-connections="([\d ]*)" data-keys="([PFK ]*)">.*?>([^<]+)</text></g>|', first)
         keys = [k[:2] for k in keys if k[2]]
         self.assertEqual(keys, [("0 1", "PK"), ("", ""), ("2", "PK"), ("0", "FK"), ("1", "FK"),
@@ -62,9 +64,8 @@ class ErTests(unittest.TestCase):
             {"from": "顧客", "columns": ["上位顧客ID"], "to": "顧客", "references": ["顧客ID"],
              "from_count": "0..*", "to_count": "0..1"}]
         raw = render(report(data))
-        self.assertIn("出荷（注文ID, 行番号） → 注文明細（注文ID, 行番号）", raw)
+        self.assertIn("出荷 (注文ID, 行番号) → 注文明細 (注文ID, 行番号)", raw)
         self.assertIn('data-from="n0" data-to="n0" data-connection="4"', raw)
-        self.assertIn("「顧客」1件につき参照する側の「顧客」は0件以上", raw)
 
     def test_invalid(self):
         def relation(**values):
