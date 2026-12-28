@@ -1103,6 +1103,111 @@ def check_steady_toggle(page, viewer):
     require(viewer.evaluate(centered) < 3, "mindmap overview position")
 
 
+def check_mindmap_input(page, viewer, tall):
+    """Mouse, keyboard and focus paths that must neither pin a highlight nor disturb anything else."""
+    problems = []
+
+    def expect(condition, name):
+        if not condition:
+            problems.append(name)
+
+    first = viewer.evaluate(MAP_STATE)
+    active = lambda: viewer.evaluate("el => el.querySelector('.mind .active')?.dataset.node || null")
+    expanded = lambda node: node.get_attribute("aria-expanded")
+    branch, leaf = viewer.locator('.mind-branch').nth(1), viewer.locator('[role=group]').last
+    name, last = branch.get_attribute("data-node"), leaf.get_attribute("data-node")
+
+    def reset():
+        page.evaluate("document.activeElement.blur()")
+        page.mouse.move(0, 0)
+        viewer.evaluate("""el => [...el.querySelectorAll('.mind-actions button')]
+            .find(button => button.textContent === 'すべて開く').click()""")
+        for figure in (viewer, tall):
+            figure.locator('.diagram').evaluate("el => el.scrollTo(0, 0)")
+
+    leaf.scroll_into_view_if_needed()
+    leaf.hover()
+    leaf.evaluate("""el => {
+        window.lost = 0
+        window.watch = new MutationObserver(() => { if (!el.matches('.active')) lost++ })
+        watch.observe(el, {attributes: true, attributeFilter: ['class']})
+    }""")
+    leaf.click()
+    page.wait_for_timeout(100)
+    expect(active() == last and page.evaluate("watch.disconnect(), lost") == 0, "leaf click keeps the hover highlight")
+    reset()
+
+    # Coming back to the window focuses the clicked branch again without a keyboard.
+    branch.click()
+    page.mouse.move(0, 0)
+    branch.evaluate("el => { el.blur(); el.focus({focusVisible: false}) }")
+    expect(active() is None, "refocus")
+    reset()
+
+    leaf.hover()
+    branch.press("ArrowLeft")
+    page.wait_for_timeout(100)
+    expect(expanded(branch) == "false" and active() == name, "keyboard highlight follows the focus")
+    reset()
+
+    page.evaluate("""() => {
+        window.seen = {clicks: 0, resizes: 0}
+        document.addEventListener('click', () => seen.clicks++)
+        addEventListener('resize', () => seen.resizes++)
+    }""")
+    branch.click()
+    seen = page.evaluate("seen")
+    expect(seen["clicks"] == 1, "click reaches the page")
+    expect(seen["resizes"] == 0, "other figures keep their layout")
+    expect(viewer.locator('.mind [aria-pressed]').count() == 0, "no selection")
+    reset()
+
+    branch.focus()
+    for keys in ("Alt+ArrowLeft", "Shift+ArrowLeft"):
+        prevented = branch.evaluate("""(el, alt) => !el.dispatchEvent(new KeyboardEvent('keydown',
+            {key: 'ArrowLeft', altKey: alt, shiftKey: !alt, bubbles: true, cancelable: true}))""", keys.startswith("Alt"))
+        expect(not prevented and expanded(branch) == "true", f"shortcut {keys}")
+    prevented = leaf.evaluate("""el => !el.dispatchEvent(new KeyboardEvent('keydown',
+        {key: 'ArrowRight', bubbles: true, cancelable: true}))""")
+    expect(not prevented, "leaf arrow scrolls")
+    reset()
+
+    branch.focus()
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    expect(expanded(branch) == "false", "held key toggles once")
+    reset()
+
+    # Dragging a zoomed map from a branch pans it.
+    for _ in range(8):
+        viewer.get_by_role("button", name="拡大").click()
+    frame = viewer.locator('.diagram')
+    branch.evaluate("el => el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'})")
+    box, start = branch.bounding_box(), frame.evaluate("el => el.scrollLeft")
+    page.mouse.move(box["x"]+box["width"]-10, box["y"]+box["height"]/2)
+    page.mouse.down()
+    page.mouse.move(box["x"]+box["width"]-50, box["y"]+box["height"]/2, steps=5)
+    page.mouse.up()
+    moved = frame.evaluate("el => el.scrollLeft")-start
+    expect(abs(moved-40) < 2 and expanded(branch) == "true", f"drag from a branch {moved}")
+    viewer.get_by_role("button", name="全体を表示").click()
+    reset()
+    expect(viewer.evaluate(MAP_STATE) == first, "input restores the map")
+
+    # The number at the right end stays usable when the branch shrinks again.
+    control = tall.locator('.mind-branch').nth(4)
+    control.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+    page.evaluate("() => scrollTo(0, Math.min(scrollY, document.documentElement.scrollHeight-innerHeight-150))")
+    control.click()
+    box = control.bounding_box()
+    x, y = box["x"]+box["width"]-2, box["y"]+box["height"]/2
+    for wanted in ("true", "false"):
+        page.mouse.click(x, y)
+        expect(expanded(control) == wanted, f"count click {wanted}")
+    require(not problems, f"mindmap input {problems}")
+
+
 def check_full_screen(browser, folder):
     doc = dict(version=1, id="full", title="構成", summary=dict(title="概要", text="検証用"), pages=dict(
         first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
@@ -1196,6 +1301,7 @@ def check_full_screen(browser, folder):
         page.reload()
         page.locator('[role=tab][data-section=fifth]').click()
         check_steady_toggle(page, page.locator('[data-diagram=map-all]'))
+        check_mindmap_input(page, page.locator('[data-diagram=map-scope]'), page.locator('[data-diagram=map-all]'))
         require(not errors, f"mindmap toggle {errors}")
     print("full screen ok")
 

@@ -422,6 +422,17 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     }.items():
                         require(viewer.count(old) == 1, "unexpected viewer runtime")
                         viewer = viewer.replace(old, new)
+                if "mindmap" in routed:
+                    # Pressing a topic opens its branch, so it is neither selected nor dragged as a button.
+                    for old, new, times in (
+                        ("e.target.closest('[role=button]')", "e.target.closest('[role=button],.mind .flow-node')", 2),
+                        ("  let spaceRows\n", "  viewer.addEventListener('shiryo-fit',fit)\n  let spaceRows\n", 1),
+                    ):
+                        require(viewer.count(old) == times, "unexpected viewer runtime")
+                        viewer = viewer.replace(old, new)
+                    old = "event.target.closest('.viewer-tools,.changes li')"
+                    require(js.count(old) == 1, "unexpected report runtime")
+                    js = js.replace(old, "event.target.closest('.viewer-tools,.changes li,.mind .flow-node')")
                 js += viewer
                 if routed - {"mindmap"}:
                     runtime = asset("scripts/routes.js")
@@ -430,8 +441,13 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                         require(runtime.count("'.flow.routed'") == 1, "unexpected route runtime")
                         runtime = runtime.replace("'.flow.routed'", "'.flow.routed:not(.mind)'")
                     js += runtime
-                if "gantt" in diagram_kinds:
-                    js += asset("scripts/gantt.js")
+                if routed & {"gantt", "mindmap"}:
+                    runtime = asset("scripts/gantt.js")
+                    if "mindmap" in routed:
+                        # Topics share the drag that starts on a row.
+                        require(runtime.count("'.flow.gantt'") == 1, "unexpected gantt runtime")
+                        runtime = runtime.replace("'.flow.gantt'", "'.flow:is(.gantt,.mind)'")
+                    js += runtime
                 if "mindmap" in diagram_kinds:
                     js += asset("scripts/mindmap.js")
             else:

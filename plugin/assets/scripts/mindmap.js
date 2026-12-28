@@ -100,17 +100,34 @@
    const order=[...edges.filter(edge=>!edge.el.matches('.linked')),...edges.filter(edge=>edge.el.matches('.linked'))]
    if(order.some((edge,i)=>lines.children[i]!==edge.el))lines.append(...order.map(edge=>edge.el))
   }
-  let settling=false
-  function refit(){
-   settling=true
-   dispatchEvent(new Event('resize'))
-   settling=false
+  // Highlight what the pointer is on, or what the keyboard has reached, whichever was used last.
+  let hovered=null,keyed=false,point=[]
+  function sync(){
+   if(hovered && !visible(hovered))hovered=null
+   const focused=nodes.get(graph.querySelector('.flow-node:not(.folded):focus-visible')?.dataset.node)
+   highlightFlow(graph,(keyed?focused || hovered:hovered || focused)?.el)
+   mark()
   }
+  // A redraw also reports pointer events, so only a real movement counts.
+  function moved(event){
+   if(event.clientX===point[0] && event.clientY===point[1])return
+   point=[event.clientX,event.clientY]
+   if(!keyed)return
+   keyed=false
+   sync()
+  }
+  const refit=()=>viewer.dispatchEvent(new Event('shiryo-fit'))
   const center=()=>graph.style.margin=''
   // Keep the branch under the pointer while the drawing changes size.
-  function hold(anchor,before){
+  function hold(anchor,before,pointer){
    const now=anchor.getBoundingClientRect(),box=graph.getBoundingClientRect()
-   const dx=before.left-now.left,dy=before.top+before.height/2-now.top-now.height/2
+   let dx=before.left-now.left,dy=before.top+before.height/2-now.top-now.height/2
+   if(pointer){
+    // A branch that became smaller still has to reach the pointer.
+    const inside=(at,start,size)=>Math.max(0,at-start-size+Math.min(3,size/4))-Math.max(0,start+Math.min(3,size/4)-at)
+    dx+=inside(pointer[0],now.left+dx,now.width)
+    dy+=inside(pointer[1],now.top+dy,now.height)
+   }
    const spare=frame.clientWidth-box.width,below=frame.clientHeight-box.height
    if(spare>0)graph.style.marginLeft=Math.min(spare,Math.max(0,spare/2+dx))+'px'
    else frame.scrollLeft-=dx
@@ -122,15 +139,14 @@
    frame.scrollTop-=dy
    if(!viewer.matches('.expanded'))window.scrollBy({top:old-frame.scrollTop-dy,behavior:'instant'})
   }
-  function update(anchor,action){
+  function update(anchor,action,pointer){
    const before=anchor?.getBoundingClientRect()
    action()
    draw()
-   highlightFlow(graph,graph.querySelector('.flow-node:not(.folded):hover') || graph.querySelector('.flow-node:not(.folded):focus-visible'))
-   mark()
+   sync()
    center()
    refit()
-   if(anchor && graph.getClientRects().length)hold(anchor,before)
+   if(anchor && graph.getClientRects().length)hold(anchor,before,pointer)
   }
   const actions=document.createElement('div')
   actions.className='mind-actions'
@@ -149,30 +165,49 @@
   const collapse=button('最上位だけ表示',()=>branches.forEach(node=>node.closed=true))
   if(branches.length)frame.before(actions)
 
-  function toggle(node,closed=!node.closed){
-   if(!node.count || node.closed===closed)return
-   update(node.el,()=>node.closed=closed)
+  function toggle(node,closed,pointer){
+   if(!node.count || node.closed===closed)return false
+   update(node.el,()=>node.closed=closed,pointer)
+   return true
   }
   // Pressing opens or closes a branch. Unlike other diagrams, it never pins the highlight.
-  function press(event){
+  graph.addEventListener('click',event=>{
+   const node=nodes.get(event.target.closest('.flow-node')?.dataset.node)
+   if(node)toggle(node,!node.closed,event.detail?[event.clientX,event.clientY]:null)
+  })
+  graph.addEventListener('keydown',event=>{
    const node=nodes.get(event.target.closest('.flow-node')?.dataset.node)
    if(!node)return
-   event.preventDefault()
-   event.stopPropagation()
-   toggle(node)
-  }
-  graph.addEventListener('click',press,true)
-  graph.addEventListener('keydown',event=>{
-   if(event.key==='Enter' || event.key===' ')press(event)
-   const el=event.target.closest('.flow-node')
-   if(!el || !['ArrowLeft','ArrowRight'].includes(event.key))return
-   event.preventDefault()
-   toggle(nodes.get(el.dataset.node),event.key==='ArrowLeft')
+   const press=event.key==='Enter' || event.key===' '
+   // The shared handler would select the topic.
+   if(press)event.stopPropagation()
+   if(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)return
+   if(!press && !['ArrowLeft','ArrowRight'].includes(event.key))return
+   keyed=true
+   if(press && event.repeat){
+    if(node.count)event.preventDefault()
+    return
+   }
+   if(toggle(node,press?!node.closed:event.key==='ArrowLeft'))event.preventDefault()
   },true)
-  for(const {el} of nodes.values()){
-   for(const event of ['pointerenter','pointerleave','focus','blur'])el.addEventListener(event,mark)
+  addEventListener('pointermove',moved,true)
+  for(const node of nodes.values()){
+   node.el.addEventListener('pointerenter',event=>{
+    moved(event)
+    // A touch leaves no pointer behind to end the highlight.
+    hovered=event.pointerType==='touch'?null:node
+    sync()
+   })
+   node.el.addEventListener('pointerleave',()=>{
+    if(hovered===node)hovered=null
+    sync()
+   })
+   node.el.addEventListener('focus',()=>{
+    keyed=node.el.matches(':focus-visible')
+    sync()
+   })
+   node.el.addEventListener('blur',sync)
   }
-  for(const event of ['click','keydown'])viewer.addEventListener(event,mark)
 
   graph.addEventListener('shiryo-find',event=>{
    const saved=branches.filter(node=>node.closed)
@@ -201,7 +236,7 @@
   addEventListener('beforeprint',()=>print(true))
   addEventListener('afterprint',()=>print(false))
   matchMedia('print').addEventListener('change',event=>print(event.matches))
-  addEventListener('resize',()=>{if(!settling)center()})
+  addEventListener('resize',center)
   viewer.querySelector('.viewer-tools').addEventListener('click',center)
   draw()
   refit()
