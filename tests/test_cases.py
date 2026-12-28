@@ -5,12 +5,14 @@ import unittest
 from copy import deepcopy
 from html import unescape
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import re
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin/scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render.document import render
-from shiryo import load_report
+from shiryo import load_report, run
 from test_conditions import FULL, report as evaluation
 from test_er import er
 from test_gantt import gantt
@@ -141,7 +143,94 @@ class CaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one cases block"):
             render(doc)
 
+    SECRET = dict(id="SECRET-ID", question="秘密の質問の文面です", expected="秘密の期待回答です", area="A", private=True, results=[
+        dict(verdict="wrong", answer="秘密の現行の回答です", reason="秘密の現行の理由です"),
+        dict(verdict="correct", answer="秘密の改良の回答です", reason="秘密の改良の理由です")])
+
+    def files(self):
+        folder = TemporaryDirectory(prefix="shiryo-cases-")
+        self.addCleanup(folder.cleanup)
+        folder = Path(folder.name)
+
+        def execute(action, name, data, original=None):
+            source = folder / f"{name}.json"
+            source.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
+            output = folder / f"{name}.html"
+            args = dict(source=None, brief=None, browser=None, finish=None, image=None, show_changes=True)
+            if action == "update":
+                run(SimpleNamespace(action=action, input=original, patch=source, output=output, **args))
+                check = run(SimpleNamespace(action="check", input=output, original=original, patch=source))
+                self.assertEqual(check["revision_check"], "verified")
+            else:
+                run(SimpleNamespace(action=action, input=source, output=output, **args))
+            return output
+        return execute
+
+    def test_private_cases_leave_only_their_count(self):
+        execute = self.files()
+        rows = [case("a", "wrong", "correct", area="A"), self.SECRET, case("b", "correct", "wrong", area="A", private=False)]
+        totals = [["A", 3, 1, 2]]
+        output = execute("create", "new", report(rows, totals))
+        raw = output.read_text(encoding="utf8")
+        self.assertNotIn("秘密", raw)
+        self.assertNotIn("SECRET", raw)
+        self.assertNotIn('"private"', raw)
+        doc = load_report(raw)
+        html, counts, cases = shown(doc)
+        self.assertEqual(len(cases), 2)
+        self.assertIn("全3問（うち非公開1問）", plain(html))
+        self.assertEqual(counts, ["現行 判定済み3問 正答1 誤答2", "改良 判定済み3問 正答2 誤答1"])
+        with self.assertRaisesRegex(ValueError, "正答1.*2"):
+            execute("create", "mismatch", report(rows, [["A", 3, 2, 2]]))
+        # Hiding a case that was public before works through an ordinary update.
+        data = deepcopy(doc["pages"]["cases"]["blocks"])
+        data[0]["cases"]["rows"][0].update(private=True, question="後から隠す質問です")
+        raw = execute("update", "later", dict(id="cases", changes=dict(pages=dict(cases=dict(blocks=data)))), output).read_text(encoding="utf8")
+        self.assertNotIn("後から隠す質問です", raw)
+        self.assertIn("全3問（うち非公開2問）", plain(shown(load_report(raw))[0]))
+
+    def test_private_only_and_unlinked(self):
+        execute = self.files()
+        raw = execute("create", "only", report([self.SECRET], methods=["x", "y"])).read_text(encoding="utf8")
+        html, _, cases = shown(load_report(raw))
+        self.assertEqual(cases, [])
+        self.assertIn("全1問（うち非公開1問）", plain(html))
+        # Without totals to compare, even the area is not needed.
+        self.assertEqual(load_report(raw)["pages"]["cases"]["blocks"][0]["cases"]["withheld"],
+                         [dict(verdicts=["wrong", "correct"], count=1)])
+
+    def test_private_text_elsewhere_stops_the_report(self):
+        execute = self.files()
+        for key, value in (("note", "例: 秘密の 質問の文面です。"), ("discussion", dict(a=dict(text="「秘密の改良の回答です」と答えた。"))),
+                           ("title", "秘密の現行の理由です")):
+            doc = report([case("a", "wrong", "correct"), self.SECRET], methods=["x", "y"])
+            doc[key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"SECRET-ID.*{key}"):
+                execute("create", key, doc)
+
+    def test_private_mistakes(self):
+        execute = self.files()
+        good = case("a", "wrong", "correct")
+        for rows, message in (([good, {**self.SECRET, "id": "a"}], "duplicate"), ([{**good, "private": "yes"}], "private"),
+                              ([{**self.SECRET, "results": []}], "case SECRET-ID")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                execute("create", "bad", report(rows, methods=["x", "y"]))
+        # The renderer never accepts text that is still marked private.
+        with self.assertRaises(ValueError):
+            render(report([self.SECRET], methods=["x", "y"]))
+        for item in (dict(verdicts=["wrong"], count=1), dict(verdicts=["wrong", "ok"], count=1), dict(verdicts=["wrong", "wrong"], count=0),
+                     dict(verdicts=["wrong", "wrong"], count=1, question="x")):
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                render(report([good], methods=["x", "y"], withheld=[item]))
+
     def test_versions(self):
+        old = report([case("a", "wrong", "correct", area="A"), case("b", "pending", "excluded", area="A")], [["A", 20, 10, 15]], scope="part")
+        old["pages"]["cases"]["blocks"] += [{"table": dict(title="表", columns=["x"], rows=[["1"]])},
+                                            {"diagram": dict(id="old-map", mindmap=mindmap())}, {"diagram": dict(id="old-er", er=er())}]
+        self.assertEqual(hashlib.sha256(render(old, "1.11.14").encode()).hexdigest(),
+                         "29d42436ced1270384f7627105b9cdc136880dc007b7fbd2e7c67d80faa4c099")
+        with self.assertRaisesRegex(ValueError, "1.11.15"):
+            render(report([case("a", "correct")], methods=["x"], withheld=[dict(verdicts=["wrong"], count=1)]), "1.11.14")
         with self.assertRaisesRegex(ValueError, "1.11.14"):
             render(report([case("a", "correct")], methods=["x"]), "1.11.13")
         doc = evaluation(pages=dict(figures=dict(label="図", blocks=[

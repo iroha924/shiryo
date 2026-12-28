@@ -1,4 +1,5 @@
 """Every judged question with its answers. Listed cases must agree with the published totals."""
+import unicodedata
 from html import escape
 
 from core.model import array, count, fields, names, require, text
@@ -27,6 +28,101 @@ def check_case(row, methods):
             text(result["reason"], 4000)
 
 
+def check_rows(rows, methods):
+    seen = set()
+    for i, row in enumerate(rows, 1):
+        try:
+            check_case(row, methods)
+        except ValueError as error:
+            raise ValueError(f"case {row.get('id', i) if isinstance(row, dict) else i}: {error}") from None
+        require(row["id"] not in seen, f"duplicate case id: {row['id']}")
+        seen.add(row["id"])
+
+
+def compared(data, evaluation):
+    """The methods of a list, and whether any of them has published totals."""
+    methods = data.get("methods", evaluation["methods"] if evaluation else None)
+    require(methods is not None, "cases needs methods when the report has no evaluation")
+    names(methods, 1, 2, 32)
+    return methods, evaluation is not None and bool(set(methods) & set(evaluation["methods"]))
+
+
+def squeeze(value):
+    return "".join(unicodedata.normalize("NFKC", value).split())
+
+
+def strings(value, path=""):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield from strings(child, f"{path}/{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from strings(child, f"{path}/{index}")
+    elif isinstance(value, str):
+        yield path, squeeze(value)
+
+
+def withhold(doc):
+    """Replace private cases with anonymous counts before anything is rendered or embedded."""
+    pages = doc.get("pages")
+    if not isinstance(pages, dict):
+        return doc
+    result, private = dict(doc, pages=dict(pages)), []
+    for name, page in pages.items():
+        if not isinstance(page, dict) or not isinstance(page.get("blocks"), list):
+            continue
+        blocks = []
+        for block in page["blocks"]:
+            data = block.get("cases") if isinstance(block, dict) else None
+            rows = data.get("rows") if isinstance(data, dict) else None
+            if isinstance(rows, list) and any(isinstance(row, dict) and "private" in row for row in rows):
+                methods, linked = compared(data, doc.get("evaluation"))
+                for row in rows:
+                    require(isinstance(row, dict) and isinstance(row.get("private", False), bool), "case private must be true or false")
+                clean = [{key: value for key, value in row.items() if key != "private"} for row in rows]
+                check_rows(clean, methods)
+                hidden = [new for row, new in zip(rows, clean) if row.get("private")]
+                private += hidden
+                groups = {}
+                for item in array(data.get("withheld", []), 0, 1000):
+                    check_withheld(item, methods)
+                    key = (item.get("area"), *item["verdicts"])
+                    groups[key] = groups.get(key, 0) + item["count"]
+                for row in hidden:
+                    require(not linked or "area" in row, f"case {row['id']}: area is required to compare with evaluation")
+                    key = (row["area"] if linked else None, *(answer["verdict"] for answer in row["results"]))
+                    groups[key] = groups.get(key, 0) + 1
+                data = dict(data, rows=[new for row, new in zip(rows, clean) if not row.get("private")])
+                if groups:
+                    data["withheld"] = [dict({"area": area} if area is not None else {}, verdicts=verdicts, count=number)
+                                        for (area, *verdicts), number in sorted(groups.items(), key=lambda item: tuple(map(str, item[0])))]
+                block = dict(block, cases=data)
+            blocks.append(block)
+        result["pages"][name] = dict(page, blocks=blocks)
+    if private:
+        rest = dict(result, pages={name: dict(page, blocks=[
+            dict(block, cases=None) if isinstance(block, dict) and "cases" in block else block for block in page["blocks"]])
+            if isinstance(page, dict) and isinstance(page.get("blocks"), list) else page for name, page in result["pages"].items()})
+        remaining = list(strings(rest))
+        for row in private:
+            for path, text_ in strings(row):
+                # Short answers such as "はい" appear everywhere and identify nothing.
+                if path in ("/id", "/area") or path.endswith("/verdict") or len(text_) < 8:
+                    continue
+                for place, body in remaining:
+                    require(text_ not in body, f"case {row['id']}: 非公開にした{path}と同じ文が {place} に残っています")
+    return result
+
+
+def check_withheld(item, methods):
+    fields(item, "verdicts count", "area")
+    for key in array(item["verdicts"], len(methods), len(methods)):
+        require(isinstance(key, str) and key in VERDICTS, "invalid withheld verdict")
+    count(item["count"], 1, 100000)
+    if "area" in item:
+        text(item["area"], 24)
+
+
 def tally(rows, method):
     verdicts = [row["results"][method]["verdict"] for row in rows]
     return {key: verdicts.count(key) for key in VERDICTS}
@@ -36,6 +132,7 @@ def reconcile(rows, methods, evaluation, part):
     """Pending and excluded cases never count toward the published denominator."""
     areas = {row[0]: row for row in evaluation["rows"]}
     for row in rows:
+        row = dict({"id": "（非公開）"}, **row)
         require("area" in row, f"case {row['id']}: area is required to compare with evaluation")
         require(row["area"] in areas, f"case {row['id']}: area {row['area']} is not in evaluation")
     for area, size, *correct in evaluation["rows"]:
@@ -64,37 +161,35 @@ def value(obj, key):
 
 
 def cases(data, evaluation=None):
-    fields(data, "rows", "methods scope total")
-    methods = data.get("methods", evaluation["methods"] if evaluation else None)
-    require(methods is not None, "cases needs methods when the report has no evaluation")
-    names(methods, 1, 2, 32)
-    rows = array(data["rows"], 1, 1000)
-    seen = set()
-    for i, row in enumerate(rows, 1):
-        try:
-            check_case(row, methods)
-        except ValueError as error:
-            raise ValueError(f"case {row.get('id', i) if isinstance(row, dict) else i}: {error}") from None
-        require(row["id"] not in seen, f"duplicate case id: {row['id']}")
-        seen.add(row["id"])
+    fields(data, "rows", "methods scope total withheld")
+    methods, linked = compared(data, evaluation)
+    rows = array(data["rows"], 0 if "withheld" in data else 1, 1000)
+    check_rows(rows, methods)
+    everything = list(rows)
+    for item in array(data.get("withheld", []), 1 if "withheld" in data else 0, 1000):
+        check_withheld(item, methods)
+        hidden = dict(results=[dict(verdict=key) for key in item["verdicts"]], **({"area": item["area"]} if "area" in item else {}))
+        everything += [hidden] * item["count"]
+    withheld = len(everything) - len(rows)
     scope = data.get("scope", "all")
     require(scope in ("all", "part"), "cases scope must be all or part")
     part = scope == "part"
-    linked = evaluation is not None and bool(set(methods) & set(evaluation["methods"]))
     require(("total" in data) == (part and not linked), "cases total is only for a part without matching evaluation totals")
     if linked:
-        reconcile(rows, methods, evaluation, part)
+        reconcile(everything, methods, evaluation, part)
         total = sum(row[1] for row in evaluation["rows"])
     elif part:
         total = data["total"]
-        count(total, len(rows)+1)
-    scale = f"{total}問中{len(rows)}問を掲載" if part else f"全{len(rows)}問"
-    if part and linked and any(result["verdict"] in ("pending", "excluded") for row in rows for result in row["results"]):
+        count(total, len(everything)+1)
+    scale = f"{total}問中{len(everything)}問を掲載" if part else f"全{len(everything)}問"
+    if part and linked and any(result["verdict"] in ("pending", "excluded") for row in everything for result in row["results"]):
         # The published denominator holds judged cases only, so this list is not a fraction of it.
-        scale = f"{len(rows)}問を掲載（集計の母数は{total}問）"
+        scale = f"{len(everything)}問を掲載（集計の母数は{total}問）"
+    if withheld:
+        scale += f"（うち非公開{withheld}問）"
     counts = []
     for i, method in enumerate(methods):
-        found = tally(rows, i)
+        found = tally(everything, i)
         parts = [f"正答{found['correct']}", f"誤答{found['wrong']}"]
         parts += [f"{VERDICTS[key]}{found[key]}" for key in ("pending", "excluded") if found[key]]
         counts.append(f'<li><b>{escape(method)}</b> 判定済み{found["correct"]+found["wrong"]}問 '
@@ -122,10 +217,12 @@ def cases(data, evaluation=None):
                     + "".join(verdict(result["verdict"]) for result in row["results"]) +
                     f'</summary><div class="case-body"><section class="expected"><h3>期待回答</h3><p>{value(row, "expected")}</p></section>'
                     f'<div class="answers">{answers}</div></div></details>')
-    width = min(14, max(4, *(len(row["id"]) for row in rows)))
+    width = min(14, max([4, *(len(row["id"]) for row in rows)]))
+    listing = ""
+    if rows:
+        listing = ('<div class="case-tools" hidden><input type="search" placeholder="質問、回答、理由、IDで探す" '
+                   f'aria-label="質問ごとの結果を探す" autocomplete="off">{pick}<output></output></div>'
+                   '<div class="case-head"><span></span><span>ID</span><span>分野</span><span>質問</span>'
+                   + "".join(f"<span>{escape(method)}</span>" for method in methods) + f'</div>{"".join(body)}')
     return (f'<section class="cases" aria-label="質問ごとの結果" style="--id:{width*.62:.3g}rem;--runs:{len(methods)}">'
-            f'<div class="case-counts"><strong>{scale}</strong><ul>{"".join(counts)}</ul></div>'
-            f'<div class="case-tools" hidden><input type="search" placeholder="質問、回答、理由、IDで探す" aria-label="質問ごとの結果を探す" autocomplete="off">'
-            f'{pick}<output></output></div>'
-            '<div class="case-head"><span></span><span>ID</span><span>分野</span><span>質問</span>'
-            + "".join(f"<span>{escape(method)}</span>" for method in methods) + f'</div>{"".join(body)}</section>')
+            f'<div class="case-counts"><strong>{scale}</strong><ul>{"".join(counts)}</ul></div>{listing}</section>')

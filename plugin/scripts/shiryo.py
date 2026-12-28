@@ -13,6 +13,7 @@ from render.sections import keys
 from review.checks import harness, identity, verify
 from core.fonts import embedded, check_chars
 from core.model import DEFAULT_FONT, require, validate
+from render.cases import withhold
 from render.document import DEFAULT_FONT_JS, FONT_VERSIONS, GENERATOR, INTERACTIVE, MARKER, render
 
 
@@ -224,7 +225,7 @@ def apply_patch(original, patch):
     require(isinstance(replacements, dict) and ("images" not in patch or replacements), "invalid patch.images")
     updated = merge(original, changes) if changes or not replacements else original.copy()
     images.bind(updated, replacements)
-    return updated
+    return withhold(updated)
 
 
 def run(args):
@@ -247,7 +248,7 @@ def run(args):
         except ValueError as error:
             raise ValueError("draft changed") from error
     if args.action == "create":
-        doc = decode(raw)
+        doc = withhold(decode(raw))
         require("imageDigests" not in doc, "reserved image metadata")
         assets = images.attach(doc, inputs, {})
         require(not GENERATED.intersection(doc), "comparison metadata is generated on update")

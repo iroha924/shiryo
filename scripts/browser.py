@@ -1348,6 +1348,16 @@ def check_cases(browser, folder):
     doc = json.loads(asset("examples/example.json"))
     doc["pages"] = dict(cases=dict(label="質問", blocks=[{"cases": dict(methods=["旧方式", "とても長い名前の新しい方式"], rows=rows)},
         {"table": dict(title="明細", columns=["ID", "値"], rows=[[str(i), "a"] for i in range(30)])}]))
+    hidden = folder / "withheld.html"
+    hidden.write_text(render(dict(version=1, id="hidden", title="非公開", summary=dict(title="要約", text="本文"), pages=dict(cases=dict(
+        label="質問", blocks=[{"cases": dict(methods=["x"], rows=[], withheld=[dict(verdicts=["wrong"], count=2)])}])))), encoding="utf8")
+    with browser.new_page(offline=True) as page:
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(hidden.as_uri())
+        page.locator("[role=tab][data-section=cases]").click()
+        require(page.get_by_text("全2問（うち非公開2問）").is_visible() and not page.locator(".case-tools").count() and not errors,
+                f"only private cases {errors}")
     path = folder / "cases.html"
     path.write_text(render(doc), encoding="utf8")
     for width in (1440, 1024, 760):

@@ -21,8 +21,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.14"
-CASES = (GENERATOR,)
+GENERATOR = "1.11.15"
+WITHHELD = (GENERATOR,)
+CASES = ("1.11.14",) + WITHHELD
 CONDITIONS = STEADY_TABS = ("1.11.13",) + CASES
 MINDMAP = ("1.11.12",) + CONDITIONS
 GANTT = ("1.11.11",) + MINDMAP
@@ -266,6 +267,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     has_cases = sum(isinstance(block, dict) and "cases" in block for page in doc.get("pages", {}).values() for block in page["blocks"])
     require(not has_cases or generator in CASES, "cases requires generator 1.11.14 or later")
     require(has_cases < 2, "expected one cases block")
+    require(generator in WITHHELD or not any(
+        isinstance(block, dict) and isinstance(block.get("cases"), dict) and "withheld" in block["cases"]
+        for page in doc.get("pages", {}).values() for block in page["blocks"]), "withheld requires generator 1.11.15 or later")
     extras = {}
     if generator in CONDITIONS:
         extras["conditions"] = conditions
@@ -542,7 +546,12 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 require(search.count(old) == 1, "unexpected search runtime")
                 search = search.replace(old, new)
         if has_cases:
-            js += "\n" + asset("scripts/cases.js")
+            runtime = asset("scripts/cases.js")
+            if generator in WITHHELD:
+                # A list whose questions are all private has nothing to filter.
+                require(runtime.count("querySelectorAll('.cases')") == 1, "unexpected cases runtime")
+                runtime = runtime.replace("querySelectorAll('.cases')", "querySelectorAll('.cases:has(.case-tools)')")
+            js += "\n" + runtime
             for old, new in {
                 ".compare,summary,": ".compare,summary:not(.case>summary),.case>summary .verdict,.case-tools,",
                 "context:el.closest('figure')?": "context:el.closest('.case')?.dataset.id || (el.closest('figure')?",
