@@ -45,7 +45,7 @@ def files(root):
 
 
 def development(root):
-    yield from ("AGENTS.md", "CLAUDE.md", "ROADMAP.md", "tasks.md", "docs/THEMES.md",
+    yield from ("AGENTS.md", "README.md", "CLAUDE.md", "ROADMAP.md", "tasks.md", "docs/THEMES.md",
                 ".github/workflows/check.yml", "scripts/requirements.txt")
     for name in DEV_SKILLS:
         yield f".agents/skills/{name}/SKILL.md"
