@@ -13,9 +13,9 @@
 
 ### 再開する場所
 
-- 次の起点は C02-3 の実装 `3ebdb20` を含む最新の `main`。未統合の場合は、同じコミットを含む `feat/c02-gantt` を起点にする。
+- 次の起点は C02-3 の実装 `3ebdb20` を含む最新の `main`。統合後は個別の作業ブランチを必要としない。
 - `git status -sb` と `git branch -vv` で変更と追跡先を調べ、`git ls-remote origin refs/heads/main` の結果と手元の `main` を照合する。`git merge-base --is-ancestor 3ebdb20 main` が成功しない場合は未統合や履歴の変更を調べ、古い状態で実装を始めない。[Claude Code](.claude/skills/shiryo-dev/SKILL.md) と [Codex](.agents/skills/shiryo-dev/SKILL.md) の共通手順を参照。
-- 配布版 1.13.0 の HTML の生成形式は 1.11.10。ガントチャートを加えた 1.11.11 は、配布の承認を得るまで未配布。C02-4 以降と、ロードマップの 1.12 で予定した AI 評価は未実装。版番号は計画上の区切りと一致しない。
+- 配布版 1.14.0 で追加するのはガントチャート。HTML の生成形式は 1.11.11。C02-4 以降と、ロードマップの 1.12 で予定した AI 評価は未実装。版番号は計画上の区切りと一致しない。
 
 ### 最初に確かめること
 
