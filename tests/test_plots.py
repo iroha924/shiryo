@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin/scripts"))
 from render.document import asset, render
+from render.plots import box_stats
 from shiryo import load_report, run
 
 
@@ -38,6 +39,44 @@ class PlotTests(unittest.TestCase):
             self.assertEqual(load_report(raw), doc)
         with self.assertRaises(ValueError):
             render(report(counts()), "1.8.1")
+
+    def test_boxplot(self):
+        chart = dict(kind="boxplot", title="待ち時間", unit="分",
+                     series={"平日": [9, 1, 2, 3, 4], "休日": [2]})
+        doc = report(chart)
+        html = render(doc)
+        self.assertEqual(load_report(html), doc)
+        self.assertIn('data-kind="boxplot"', html)
+        self.assertIn('data-rows="0,1,2,3,4"', html)
+        self.assertIn('data-rows="5"', html)
+        with self.assertRaisesRegex(ValueError, "boxplot"):
+            render(doc, "1.11.3")
+        old = render(report(counts()), "1.11.3")
+        self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
+                         "92a4423346a96bf40f10c54f5096df47031231de3f6e1abf64f4d0f776dc2b27")
+        self.assertEqual(load_report(old), report(counts()))
+
+    def test_boxplot_quartiles(self):
+        for values, expected in [
+            ([7], [7]*5),
+            ([-2, -2, -2], [-2]*5),
+            ([0, 4], [0, 1, 2, 3, 4]),
+            ([7, 1, 3, 5], [1, 2.5, 4, 5.5, 7]),
+            ([0, 0.1, 0.2, 0.3, 0.6], [0, 0.1, 0.2, 0.3, 0.6]),
+            ([-0.60001, -0.3, -0.2, -0.1, 0], [-0.3, -0.3, -0.2, -0.1, 0]),
+            ([0, 0, 0, 0, 1], [0]*5),
+        ]:
+            with self.subTest(values=values):
+                self.assertEqual(list(map(float, box_stats(values))), expected)
+
+    def test_boxplot_limits(self):
+        chart = dict(kind="boxplot", title="分布", unit="点")
+        for series in ({str(i): [i] for i in range(6)}, {"A": [1]*2000}):
+            render(report(dict(chart, series=series)))
+        for series in ({}, {"A": []}, {"A": [None]}, {"A": [True]}, {"A": [10**12+1]},
+                       {"A": [float("nan")]}, {"A": [1]*2000, "B": [2]}, {str(i): [i] for i in range(7)}):
+            with self.assertRaises(ValueError):
+                render(report(dict(chart, series=series)))
 
     def test_radar(self):
         chart = dict(kind="radar", title="比較", axes=[

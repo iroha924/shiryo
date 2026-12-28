@@ -1,0 +1,11 @@
+.plot[data-kind=boxplot] .plot-canvas{width:100%;max-width:900px}
+.plot[data-kind=boxplot] :is(td,th){min-width:0;padding-inline:.55em}
+@media screen{
+ .plot[data-kind=boxplot] th{white-space:nowrap}
+ .plot[data-kind=boxplot] .plot-canvas{min-width:480px!important}
+}
+.plot[data-kind=boxplot] .axes{margin-bottom:.5rem}
+.plot[data-kind=boxplot] .outliers{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.7rem 0;overflow-wrap:anywhere}
+.outliers button{border:1px solid var(--line);border-radius:.5em;padding:.3em .6em;background:var(--surface,#fff);color:var(--ink)}
+.plot[data-kind=boxplot] small{display:block;margin-top:.7rem}
+.plot[data-kind=boxplot] .box-hit{pointer-events:all}

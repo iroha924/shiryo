@@ -17,6 +17,13 @@ CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' 
 MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
+BOXPLOT = dict(kind="boxplot", title="受付から案内までの待ち時間", unit="分", series={
+    "中央店": [28, 5, 8, 4, 6, 8, 7, 9, 28, 10, 4, 6],
+    "北口店": [7, 8, 10, 11, 12, 15, 28, 14, 19],
+    "南口店": [2, 4, 5, 6, 8, 9, 10, 11, 14],
+})
+
+
 RADAR = dict(kind="radar", title="配送プランの比較", axes=[
     dict(name="定時率", unit="%", min=90, max=100, direction="higher"),
     dict(name="送料", unit="円", min=300, max=800, direction="lower"),
@@ -32,6 +39,11 @@ def samples(folder):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
         if key == "preview-g01":
+            doc["pages"]["boxplot"] = {"label": "箱ひげ図", "blocks": [
+                {"chart": BOXPLOT},
+                {"chart": dict(kind="boxplot", title="境界値", unit="点",
+                               series={"同値": [2, 2], "極端な差": [0, 0, 0, 0, 0, 0, 0, 1, 10**12]})},
+            ]}
             doc["pages"]["radar"] = {"label": "レーダー", "blocks": [{"chart": RADAR}]}
             long_formula = "x+" * 240 + "z"
             doc["pages"]["equations"] = {"label": "数式", "blocks": [
@@ -95,6 +107,23 @@ def check_table_resize(page):
                 Math.abs(table.offsetWidth - expected) > 1) throw Error('table resize')
         }
     }""")
+
+
+def check_boxplot(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=boxplot]').click()
+    plots = frame.locator('[data-kind=boxplot]')
+    for chart, selector, expected in (
+        (0, "circle", [0, 8]), (0, ".box-hit", list(range(12))),
+        (1, ".box-hit", [0, 1]), (1, ".outliers button", [9]), (0, ".outliers + .outliers button", [18]),
+    ):
+        plot = plots.nth(chart)
+        target = plot.locator(selector).first
+        target.click(timeout=4000)
+        selected = plot.locator("details tr.selected-row")
+        require(selected.evaluate_all("rows=>rows.map(row=>row.sectionRowIndex)") == expected,
+                "wrong boxplot rows")
+        target.press("Escape")
 
 
 def check_formulas(page):
@@ -216,6 +245,7 @@ def verify_browser():
                         require(screen == dict(width=w, height=h, sections=sections, failures=[]),
                                 f"{path.stem}: {screen}")
                     if path.stem.startswith("preview-g01-"):
+                        check_boxplot(page)
                         check_formulas(page)
                         check_code(page)
                     if path.stem.startswith("preview-g03-"):

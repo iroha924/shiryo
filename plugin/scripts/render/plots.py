@@ -1,6 +1,6 @@
 """General charts. Row numbers refer to the local details table, including zero values."""
 import math
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from html import escape
 
 from render.charts import ICONS, table, tip
@@ -281,9 +281,99 @@ def radar(data):
     return body, ["指標", "単位", "中心", "外側", *series], rows
 
 
+def box_stats(values):
+    ordered = sorted(Decimal(str(v)) for v in values)
+
+    def quartile(k):
+        index, remainder = divmod((len(ordered)-1)*k, 4)
+        lower = ordered[index]
+        if not remainder:
+            return lower
+        return (lower + (ordered[index+1]-lower)*remainder/4).normalize()
+
+    # A single series may span 10^-324 through 10^12, plus interpolation and fence digits.
+    with localcontext() as context:
+        context.prec = 350
+        q1, median, q3 = (quartile(k) for k in (1, 2, 3))
+        margin = (q3-q1)*3/2
+        low = next(v for v in ordered if v >= q1-margin)
+        high = next(v for v in reversed(ordered) if v <= q3+margin)
+    return low, q1, median, q3, high
+
+
+def boxplot(data):
+    series, unit = data["series"], data["unit"]
+    text(unit, 16)
+    require(isinstance(series, dict), "series must map names to arrays")
+    names(list(series), 1, 6, 32)
+    samples = []
+    for values in series.values():
+        array(values, 1, 2000)
+        require(len(samples)+len(values) <= 2000, "expected at most 2000 boxplot values")
+        for value in values:
+            number(value)
+            samples.append(Decimal(str(value)))
+    left, right = min(samples), max(samples)
+
+    def x(value):
+        return 360 if left == right else 80 + 560*float((value-left)/(right-left))
+
+    def label(value):
+        return format(value, "f") if value.adjusted() >= -6 else str(value)
+
+    rows, summary, items, buttons = [], [], [], []
+    height = 62*len(series)+44
+    for tick in ([left] if left == right else [left, (left+right)/2, right]):
+        u = x(tick)
+        anchor = "middle" if u == 360 else ("start" if tick == left else "end")
+        items.append(f'<path class="guide" d="M{u} 8V{height-32}"/>'
+                     f'<text x="{u}" y="{height-10}" text-anchor="{anchor}">{label(tick)}</text>')
+    for j, (name, values) in enumerate(series.items()):
+        start = len(rows)
+        stats = box_stats(values)
+        low, q1, median, q3, high = map(x, stats)
+        outliers = {}
+        for i, value in enumerate(values):
+            v = samples[start+i]
+            outside = v < stats[0] or v > stats[-1]
+            if outside:
+                outliers.setdefault(v, []).append(start+i)
+            rows.append([name, i+1, value, "外れ値" if outside else "範囲内"])
+        caption = f"{j+1}　{name}"
+        count = sum(map(len, outliers.values()))
+        summary.append([caption, len(values), *map(label, stats), count])
+        attrs = mark(range(start, len(rows)), name, f"中央値 {label(stats[2])} {unit}（{len(values)}件）")
+        color = f"var(--c{j+1})"
+        items.append(f'<g transform="translate(0 {38+j*62})">'
+                     f'<text x="20" y="5">{j+1}</text>'
+                     f'<path d="M{low} -10v20m0 -10H{high}m0 -10v20" stroke="{color}" stroke-width="2"/>'
+                     f'<rect x="{q1}" y="-16" width="{q3-q1}" height="32" fill="{color}" '
+                     f'fill-opacity=".22" stroke="{color}" stroke-width="2"/>'
+                     f'<path d="M{median} -16v32" stroke="var(--ink)" stroke-width="3"/>'
+                     f'<rect class="box-hit" x="{q1-9}" y="-19" width="{q3-q1+18}" height="38" '
+                     f'fill="transparent" {attrs}/>')
+        choices = []
+        for value, indices in sorted(outliers.items()):
+            display = f"{label(value)} {unit}（{len(indices)}件）"
+            attrs = mark(indices, f"{name}の外れ値", display)
+            items.append(f'<circle cx="{x(value)}" cy="0" r="5" fill="{color}" {attrs}/>')
+            choices.append(f'<button type="button" {attrs}>{escape(display)}</button>')
+        if choices:
+            buttons.append(f'<div class="outliers">{escape(name)}の外れ値 {"".join(choices)}</div>')
+        items.append('</g>')
+    headers = ["系列", "件数", "下ひげ", "第1四分位数", "中央値", "第3四分位数", "上ひげ", "外れ値数"]
+    body = (f'<div class="axes">単位　{escape(unit)}　｜　箱の中の線は中央値、点は外れ値</div>'
+            + canvas(data["title"], 720, height, items)
+            + table(f"分布の要約（{unit}）", headers, summary) + "".join(buttons)
+            + '<small>四分位数は昇順の値を線形補間。ひげは箱の両端から箱の幅の1.5倍以内にある最端の実測値です。</small>')
+    return body, ["系列", "入力順", f"値（{unit}）", "判定"], rows
+
+
 def plot(data):
     require(isinstance(data, dict), "expected chart object")
-    if data.get("kind") == "radar":
+    if data.get("kind") == "boxplot":
+        fields(data, "title kind unit series")
+    elif data.get("kind") == "radar":
         fields(data, "title kind axes series")
     elif data.get("kind") == "scatter":
         fields(data, "title kind x y points")
@@ -291,7 +381,9 @@ def plot(data):
         fields(data, "title kind unit labels series")
     text(data["title"], 100)
     kind = data["kind"]
-    if kind == "radar":
+    if kind == "boxplot":
+        body, headers, rows = boxplot(data)
+    elif kind == "radar":
         body, headers, rows = radar(data)
     elif kind == "scatter":
         body, headers, rows = scatter(data)
@@ -315,7 +407,7 @@ def plot(data):
             body, headers, rows = heatmap(data)
         else:
             body, headers, rows = bars(data)
-    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1}[kind]
+    icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1, "boxplot": 6}[kind]
     title = data["title"]
     caption = title if kind in ("scatter", "pie", "radar") else f'{title}（{data["unit"]}）'
     return (f'<figure class="plot" data-kind="{kind}"><h2>{ICONS[icon]}{escape(title)}</h2>{body}'
