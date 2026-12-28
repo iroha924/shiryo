@@ -1,0 +1,2 @@
+.case-head[hidden],.case-empty:empty{display:none!important}
+#report .case-empty{margin:0;max-width:none;padding:34px 16px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);text-align:center}

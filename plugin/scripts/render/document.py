@@ -566,8 +566,18 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                 require(runtime.count("querySelectorAll('.cases')") == 1, "unexpected cases runtime")
                 runtime = runtime.replace("querySelectorAll('.cases')", "querySelectorAll('.cases:has(.case-tools)')")
             js += "\n" + runtime
+            if generator in RESUME:
+                js += asset("scripts/case-empty.js")
+                extra += asset("styles/case-empty.css")
             if generator in WITHHELD and facts:
-                js += asset("scripts/drill.js")
+                drill = asset("scripts/drill.js")
+                if generator in RESUME:
+                    # The list itself explains why it is empty, and private questions are named as such.
+                    old = "shown?'のうち、この資料に載っている'+shown+'問':'。この資料には該当する質問が載っていません')"
+                    require(drill.count(old) == 1, "unexpected drill runtime")
+                    drill = drill.replace(old, "shown?'のうち、この資料に載っている'+shown+'問'+"
+                                          "(shown+countCases(data.methods[method],kind,name).hidden===total?'（ほか'+(total-shown)+'問は非公開）':''):'')")
+                js += drill
                 extra += asset("styles/drill.css")
             for old, new in {
                 ".compare,summary,": ".compare,summary:not(.case>summary),.case>summary .verdict,.case-tools,",

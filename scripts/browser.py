@@ -1401,7 +1401,8 @@ def check_cases(browser, folder):
                 query.fill(word)
                 require(not shown(), f"labels are not searched: {word}")
             query.fill("存在しない語")
-            require(not shown() and "該当する質問がありません" in root.locator("output").inner_text(), "no match")
+            require(not shown() and "該当する質問がありません" in root.locator(".case-empty").inner_text()
+                    and root.locator("output").inner_text() == "0 / 40件", "no match")
             query.fill("")
             # The page-wide search reaches filtered-out questions and puts the filter back afterwards.
             page.keyboard.press("ControlOrMeta+k")
@@ -1428,6 +1429,7 @@ def check_cases(browser, folder):
 
 def check_drill(browser, folder):
     """Every mark of the evaluation charts leads to exactly the questions it counts, and back."""
+    from render.cases import withhold
     methods, question = ["現行", "改良"], "二つの分野にある同じ質問"
     size = {"A": 6, "B": 5, "C": 3}
     good = {"A": (3, 4), "B": (1, 5), "C": (0, 2)}
@@ -1435,11 +1437,11 @@ def check_drill(browser, folder):
         dict(verdict="correct" if i < right else "wrong", answer=f"{area}{i}") for right in good[area]]) for area in size for i in range(size[area])]
     totals = [[area, size[area], *good[area]] for area in size]
 
-    def write(name, data, before="前置き。"):
+    def write(name, data, before="前置き。", counts=None):
         path = folder / f"drill-{name}.html"
-        path.write_text(render(dict(version=1, id="drill", title="評価", summary=dict(title="要約", text="本文"),
-            evaluation=dict(methods=methods, rows=totals), pages=dict(cases=dict(label="質問", blocks=[
-                {"text": before}, {"cases": data}])))), encoding="utf8")
+        path.write_text(render(withhold(dict(version=1, id="drill", title="評価", summary=dict(title="要約", text="本文"),
+            evaluation=dict(methods=methods, rows=counts or totals), pages=dict(cases=dict(label="質問", blocks=[
+                {"text": before}, *([{"cases": data}] if data else [])]))))), encoding="utf8")
         return path.as_uri()
 
     def expect(method, kind, area=None):
@@ -1525,7 +1527,39 @@ def check_drill(browser, folder):
         page.locator(".case-origin button").click()
         page.locator("[role=tab][data-section=graphs]").click()
         page.locator(".pie [data-tip=C]").press("Enter")
-        require(not shown() and "載っていません" in page.locator(".case-origin p").inner_text(), "area without listed questions")
+        require(not shown() and page.locator(".case-origin p").inner_text() == "C / 改良の誤答1問"
+                and page.locator(".case-empty").inner_text() == "C / 改良の誤答は1問ありますが、この資料には載っていません。", "area without listed questions")
+        # No wrong answers, answers left out, and a search without hits all read differently.
+        empty = page.locator(".case-empty")
+        area, verdict, query = (page.locator(f".case-tools {name}") for name in ("[data-pick=area]", "[data-pick=verdict]", "input"))
+        private = [dict(row, private=True) if row["area"] == "C" or row["id"] == "A-5" else row for row in rows]
+        for name, data, texts in (
+                ("full", dict(rows=rows), {"B": "B / 改良の誤答は0問です。", "C": None}),
+                ("private", dict(rows=private), {"B": "B / 改良の誤答は0問です。", "C": "C / 改良の誤答1問は、すべて非公開です。"})):
+            page.goto(write(name, data))
+            page.locator("[role=tab][data-section=cases]").click()
+            verdict.select_option("1-wrong")
+            for key, text in texts.items():
+                area.select_option(key)
+                require((empty.inner_text() if empty.is_visible() else None) == text, f"{name} {key}: {empty.inner_text()}")
+                require(page.locator(".case-tools output").inner_text().startswith(f"{len(shown())} / "), f"{name} {key} count")
+                require(page.locator(".case-head").is_visible() == (text is None), f"{name} {key} header")
+            query.fill("ありえない語")
+            require(empty.inner_text() == "該当する質問がありません。条件を変えてください。", f"{name} search")
+            query.fill("")
+        page.locator("[role=tab][data-section=summary]").click()
+        page.locator(".stats .drill").nth(1).click()
+        require(page.locator(".case-origin p").inner_text() == "改良の誤答3問のうち、この資料に載っている1問（ほか2問は非公開）", "private note")
+        # Without any wrong answer, or without a list, no count pretends to lead somewhere.
+        right = [dict(row, results=[dict(verdict="correct", answer="回答") for _ in methods]) for row in rows]
+        for name, data, counts, links in (("right", dict(rows=right), [[area, size[area], size[area], size[area]] for area in size], 1), ("totals", None, None, 0)):
+            page.goto(write(name, data, counts=counts))
+            require(page.locator(".stats .drill").count() == links, f"{name} links")
+            require(page.locator(".stats dd").nth(2).inner_text().split() == [str(0 if counts else 3), "問"], f"{name} wrong count")
+            page.locator("[role=tab][data-section=graphs]").click()
+            require(page.get_by_text("誤答なし", exact=True).is_visible() == bool(counts), f"{name} pie")
+            page.locator(".grid rect[data-tip]").first.click()
+            require(page.locator(".readout:not([hidden])").count() == 1, f"{name} value")
         page.goto(write("long", dict(rows=rows), "前置き。" * 1500))
         page.locator(".stats .drill").nth(1).click()
         box = page.locator(".case-origin").bounding_box()
