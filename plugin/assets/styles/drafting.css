@@ -1,0 +1,14 @@
+.viewer .flow-node text{font-size:13px;font-weight:400}
+.viewer .flow-edge>.route{stroke-linejoin:round}
+#report .viewer marker path{fill:context-stroke}
+.viewer .flow-node rect,.viewer .actor rect{rx:2px}
+.viewer .flow:not(.network,.routed) .flow-node:is([data-node=question],.terminal) rect{rx:17px}
+.viewer .moving-arrow{display:none}
+@media screen{
+ #report .viewer .flow-node:not(.active){fill:var(--base);stroke:color-mix(in srgb,var(--muted) 70%,var(--base))}
+ #report .viewer .flow-node.terminal text{fill:var(--ink)}
+ .viewer .flow-edge.linked>.route{marker-end:var(--arrow,url(#arrow));stroke:var(--rust);stroke-width:2.2}
+ .viewer .network-wrap .changes li{flex:0 0 auto;padding-block:4px}
+ #report .viewer .changes li span{display:flex;flex-wrap:wrap;flex:1;justify-content:space-between;gap:0 14px;align-items:baseline}
+ #report .viewer .changes li strong{font-size:13px;font-weight:500;overflow-wrap:anywhere}
+}

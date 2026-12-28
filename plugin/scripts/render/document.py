@@ -150,14 +150,15 @@ def diagrams(doc, generator, identifier=None):
     parts = []
     if "network" in doc:
         data = doc["network"]
-        content = network(data, compact=generator in VIEWERS, precise=generator in PRECISE)
-        hint = ("図と番号付きの説明は連動します。クリックで固定、余白で解除"
+        content = network(data, compact=generator in VIEWERS, precise=generator in PRECISE, dense=generator in ROUTED)
+        hint = ("番号は一覧の経路に対応。クリックで固定、余白で解除" if generator in ROUTED else
+                "図と番号付きの説明は連動します。クリックで固定、余白で解除"
                 if generator in VIEWERS else "番号は出発点を示します。クリックで固定、余白で解除")
         parts.append(figure(12, data["title"], hint,
                             content, data["description"]))
     if "flow" in doc:
         data = doc["flow"]
-        flow = asset("templates/flow.svg").format_map({k: escape(v) for k, v in data.items()})
+        flow = asset("templates/flow-compact.svg" if generator in ROUTED else "templates/flow.svg").format_map({k: escape(v) for k, v in data.items()})
         parts.append(figure(12, data["title"], "ブロックをクリックして固定、余白で解除",
                             f'<div class="scroll diagram">{flow}</div>', data["description"]))
     if "sequence" in doc:
@@ -369,13 +370,19 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             extra += asset("styles/precision.css")
             if generator in ("1.8.1",) + PLOTS:
                 extra += asset("styles/fullscreen.css")
-                js += asset("scripts/fullscreen.js")
+                fullscreen = asset("scripts/fullscreen.js")
+                if generator not in ROUTED:
+                    fullscreen = (fullscreen.replace("Math.min(sx,1.15)", "Math.min(sx,1.65)")
+                                  .replace("Math.min(sy,1.15)", "Math.min(sy,1.6)"))
+                js += fullscreen
                 viewer = asset("scripts/viewer.js" if generator in MULTIPLE else "legacy/viewer-1.9.0.js")
                 if generator in MULTIPLE and generator not in PRINT_RESIZE:
                     viewer = viewer.replace(" || matchMedia('print').matches", "")
                     viewer = viewer.replace(" matchMedia('print').addEventListener('change',layout)\n", "")
                 if generator in MULTIPLE and generator not in ROUTED:
                     # Older reports keep the selection behavior they were published with.
+                    viewer = viewer.replace("children.length*44", "children.length*60")
+                    viewer = viewer.replace("frame.querySelector('.network')?Infinity:width*1.7", "Infinity")
                     start = viewer.index("   // Releasing a drag")
                     viewer = viewer[:start] + viewer[viewer.index("   return button\n", start):]
                     start = viewer.index("    clear()\n   })\n   viewer.addEventListener('keydown'")
@@ -390,7 +397,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                             "if(full && !frame.querySelector('.routed') && factor>0){\n     const chain",
                         "const natural=box.height":
                             "const list=frame.querySelector('.routed[data-wide]')?180:0\n   const natural=box.height",
-                        ".children.length*60 || 0)": ".children.length*60 || 0)+list",
+                        ".children.length*44 || 0)": ".children.length*44 || 0)+list",
                         "const height=body.clientHeight-player": "const height=body.clientHeight-player-list",
                     }.items():
                         require(viewer.count(old) == 1, "unexpected viewer runtime")
@@ -454,6 +461,8 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             extra += "@media screen{#report .viewer .changes li > b{place-content:center;text-align:center;line-height:1}}"
     if generator in PLOTS:
         extra += asset("styles/plots.css")
+    if generator in ROUTED and (diagram_kinds or doc.keys() & {"flow", "network", "sequence"}):
+        extra += asset("styles/drafting.css")
     if routed:
         extra += asset("styles/routes.css")
     if "er" in diagram_kinds:

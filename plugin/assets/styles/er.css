@@ -1,4 +1,3 @@
-.er .flow-node rect{rx:2px}
 .viewer .er .flow-node text{font-size:12px;font-weight:400;text-anchor:start}
 .viewer .er .flow-node .er-table{font-size:13px;font-weight:700}
 .viewer .er .flow-node .er-key{font-size:10px;font-weight:700;fill:var(--muted)}
@@ -12,13 +11,10 @@
 .er .er-gap{stroke:none}
 .viewer .er .flow-edge text{font-size:10px;stroke:none}
 .viewer .er .flow-edge>.route{marker-end:none}
-.er .moving-arrow{display:none}
 @media screen{
- #report .viewer .er .flow-edge.linked>.route{stroke:var(--rust);stroke-width:2.2}
+ .viewer .er .flow-edge.linked>.route{marker-end:none}
  .viewer .er .er-column.linked .er-row{fill:color-mix(in srgb,var(--rust) 18%,var(--base))}
- .viewer:has(.er) .changes li{padding-block:4px}
  .viewer:has(.er) .changes li b{min-width:26px}
- #report .viewer:has(.er) .changes li span{display:flex;flex:1;justify-content:space-between;gap:14px;align-items:baseline}
- #report .viewer:has(.er) .changes li strong{font-size:13px;font-weight:500;overflow-wrap:anywhere}
+ #report .viewer:has(.er) .changes li span{flex-wrap:nowrap}
  #report .viewer:has(.er) .changes li i{white-space:nowrap;font-variant-numeric:tabular-nums}
 }

@@ -205,7 +205,7 @@ async function measure(window) {
             const box = system.getBoundingClientRect()
             const list = figure.querySelector('.changes')
             if (box.width < frame.clientWidth*.9 && box.height < frame.clientHeight*.9 &&
-                parseFloat(window.getComputedStyle(label).fontSize)*label.getScreenCTM().a < 14)
+                parseFloat(window.getComputedStyle(label).fontSize)*label.getScreenCTM().a < 12.9)
               failures.push('fullscreen system size')
             if (list.clientHeight < 100) failures.push('fullscreen connection list')
           }

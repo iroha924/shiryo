@@ -619,7 +619,6 @@ def check_er(page):
     frame.evaluate("""() => {
         for (const graph of document.querySelectorAll('.flow.er')) {
             for (const edge of graph.querySelectorAll('.flow-edge')) {
-                if (edge.lastElementChild.matches('.moving-arrow')) throw Error('er count covered')
                 for (const gap of edge.querySelectorAll('.er-gap')) {
                     if (gap.nextElementSibling.getBBox().width > gap.getBBox().width + 1) throw Error('er count width')
                 }
@@ -710,6 +709,17 @@ def check_selection(browser, folder):
             select()
             require(viewer.locator('.flow-edge').evaluate_all(linked) == expected and
                     note.get_attribute("aria-pressed") == "false", "network note to node")
+        for mode in ("light", "dark"):
+            page.evaluate("mode => document.documentElement.dataset.mode === mode || document.getElementById('mode').click()", mode)
+            note.click()
+            page.mouse.move(0, 0)
+            require(viewer.evaluate("""el => {
+                const edge = el.querySelector('.flow-edge.linked'), route = getComputedStyle(edge.querySelector('.route'))
+                return route.markerEnd.includes('arrow') && route.strokeDasharray === 'none' &&
+                    getComputedStyle(el.querySelector('marker path')).fill === 'context-stroke' &&
+                    getComputedStyle(edge.querySelector('.moving-arrow')).display === 'none'
+            }"""), f"{mode} selected arrow")
+            page.keyboard.press("Escape")
         for key in ("net", "flow"):
             viewer = page.locator(f'[data-diagram={key}]')
             node = viewer.locator('.flow-node').first

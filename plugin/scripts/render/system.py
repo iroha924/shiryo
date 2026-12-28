@@ -76,12 +76,12 @@ def system(data):
             answer = "応答　"+link["response"]
         crossing = '<em>境界越え</em>' if services[a]["boundary"] != services[b]["boundary"] else ""
         notes.append(f'<li data-connection="{i}"><b>{i+1}</b><span><strong>{escape(full[a])} → {escape(full[b])}</strong>'
-                     f'{crossing}<i>要求　{escape(link["request"])}</i><i>{escape(answer)}</i></span></li>')
+                     f'{crossing}<i>要求　{escape(link["request"])}　／　{escape(answer)}</i></span></li>')
     plan = layout(columns, widths, lines, SPACING)
     parts = drawing("system", plan, data["description"])
     for item, (x, y, w, h) in zip(boundaries.values(), plan["zones"]):
-        parts.append(f'<g class="sys-zone"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10"/>'
-                     f'<text x="{x+14}" y="{y+24}">{escape(item["name"])}</text></g>')
+        parts.append(f'<g class="sys-zone"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2"/>'
+                     f'<path d="M{x+.5} {y+.5}h{w-1}v25h{1-w}Z"/><text x="{x+10}" y="{y+18}">{escape(item["name"])}</text></g>')
     for i, ((a, b), (link, kind), points, gates) in enumerate(zip(lines, kinds, plan["routes"], plan["gates"])):
         route, length = path(points)
         # Dash lengths are relative to pathLength.

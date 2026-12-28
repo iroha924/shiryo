@@ -35,8 +35,8 @@ function flowLayout(svg){
    const dx=x*(sx-1),dy=y*(sy-1)
    if(reset && !original)group.removeAttribute('transform')
    else group.setAttribute('transform',reset?original:'translate('+dx+' '+dy+') '+original)
-   n.rx=rect?Math.min(sx,1.65):1
-   n.ry=rect?Math.min(sy,1.6):1
+   n.rx=rect?Math.min(sx,1.15):1
+   n.ry=rect?Math.min(sy,1.15):1
    if(rect){
     rect.setAttribute('x',b.x+b.width*(1-n.rx)/2)
     rect.setAttribute('y',b.y+b.height*(1-n.ry)/2)

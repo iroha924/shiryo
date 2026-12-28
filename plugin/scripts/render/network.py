@@ -5,7 +5,7 @@ from html import escape
 from core.model import array, count, fields, names, require, text
 
 
-def network(data, compact=False, precise=False):
+def network(data, compact=False, precise=False, dense=False):
     fields(data, "title description nodes edges")
     text(data["title"])
     text(data["description"])
@@ -33,10 +33,11 @@ def network(data, compact=False, precise=False):
         notes.append(f'<li><b>{i+1}</b><span>{escape(labels[a])} → {escape(labels[b])}　{escape(label)}</span></li>')
     require(all(ports[n,1] or ports[n,-1] for n in range(len(labels))), "isolated node")
     require(max(map(len,ports.values())) <= 6, "more than six ports on one side")
-    height = max(54, 22 * max(map(len, ports.values())) + 8)
-    step = height + 32
-    center = 184 + len(lanes[-1])*28
-    width = center + 184 + len(lanes[1])*28
+    pitch, track, half = (16, 20, max(60, max(map(len, labels))*7+14)) if dense else (22, 28, 126)
+    height = max(34, pitch*max(map(len, ports.values()))+6) if dense else max(54, 22*max(map(len, ports.values()))+8)
+    step = height + (24 if dense else 32)
+    center = half + 58 + len(lanes[-1])*track
+    width = center + half + 58 + len(lanes[1])*track
     parts = [f'<svg class="flow network" style="min-width:{width}px" viewBox="0 0 {width} {len(labels)*step}" '
              f'role="group" aria-label="{escape(data["description"])}">',
              '<defs><marker id="arrow" viewBox="0 0 10 10" orient="auto" refX="9" refY="5" markerWidth="6" markerHeight="6">'
@@ -48,10 +49,10 @@ def network(data, compact=False, precise=False):
     for i, (a,b,side,lane) in enumerate(routes):
         def port(n, role):
             slots = ports[n,side]
-            return step*(n+.5) + (slots.index((i,role))-(len(slots)-1)/2)*22
+            return step*(n+.5) + (slots.index((i,role))-(len(slots)-1)/2)*pitch
         y, z = port(a,0), port(b,1)
-        x = center + side*126
-        turn = x + side*(48+28*lane)
+        x = center + side*half
+        turn = x + side*(48+track*lane)
         r = 7 if z > y else -7
         route = (f"M{x} {y}H{turn-side*7}Q{turn} {y} {turn} {y+r}V{z-r}"
                  f"Q{turn} {z} {turn-side*7} {z}H{x}")
@@ -61,7 +62,7 @@ def network(data, compact=False, precise=False):
     for i, label in enumerate(labels):
         y = step*(i+.5)
         parts.append(f'<g class="flow-node" tabindex="0" role="button" aria-pressed="false" data-node="n{i}">'
-                     f'<rect x="{center-126}" y="{y-height/2}" width="252" height="{height}" rx="10"/>'
+                     f'<rect x="{center-half}" y="{y-height/2}" width="{2*half}" height="{height}" rx="10"/>'
                      f'<text x="{center}" y="{y+5}">{escape(label)}</text></g>')
     return wrap(parts, notes)
 

@@ -6,8 +6,6 @@
   const nodes=[...graph.querySelectorAll('.flow-node')]
   const columns=[...graph.querySelectorAll('.er-column')]
   const notes=[...viewer.querySelectorAll('.changes li')]
-  // Keep numbers and counts above the arrows that move along a selected route.
-  for(const edge of edges)edge.append(...edge.querySelectorAll(':scope>:is(circle,rect,text)'))
   let pinned=null
   function mark(preview){
    const note=pinned || preview

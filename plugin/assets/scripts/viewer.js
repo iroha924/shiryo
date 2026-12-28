@@ -136,12 +136,12 @@ function arrowTip(tip,back){
     const factor=Math.min(fontScale,roomWidth/width,roomHeight/height)
     if(full && factor>0){
      const chain=frame.querySelector('.network:not([data-tree])') || width<=250
-     layoutFlow(Math.max(width,Math.min(roomWidth/factor,chain?width*2.4:Infinity)),
+     layoutFlow(Math.max(width,Math.min(roomWidth/factor,chain?width*2.4:frame.querySelector('.network')?Infinity:width*1.7)),
                 Math.max(height,roomHeight/factor))
     }else layoutFlow(width,height)
    }
    const natural=box.height+(seq?38:0)
-   const cap=seq?natural:Math.max(natural,active.querySelector('.changes')?.children.length*60 || 0)
+   const cap=seq?natural:Math.max(natural,active.querySelector('.changes')?.children.length*44 || 0)
    const extent=Math.ceil(outside+player+cap+5)
    active.style.setProperty('--extent',extent+'px')
    if(id && !full)viewer.style.setProperty('--space',Math.min(available,extent+toolbar.offsetHeight+parseFloat(style.gap))+'px')
