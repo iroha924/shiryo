@@ -1,4 +1,5 @@
 """Services grouped by boundary, with paired request and response routes."""
+import unicodedata
 from collections import defaultdict
 from html import escape
 
@@ -60,15 +61,31 @@ def check(data):
 
 
 def units(value):
-    return sum(.6 if ord(c) < 128 else 1 for c in value)
+    """Estimate the width in full-width characters."""
+    return sum(0 if unicodedata.category(c)[0] == "M" else .95 if c in "MWmw@%" else
+               .6 if unicodedata.east_asian_width(c) in ("Na", "H") else 1 for c in value)
 
 
 def wrap(name):
-    """Split a name at its middle when it does not fit on one line."""
+    """Split a long name near its middle, preferring spaces and changes of script."""
     if units(name) <= 9:
         return [name]
-    cut = min(range(1, len(name)), key=lambda i: abs(units(name[:i])-units(name[i:])))
-    return [name[:cut], name[cut:]]
+    natural, possible = [], []
+    for i in range(1, len(name)):
+        before, after = name[i-1], name[i]
+        if (after.isspace() or unicodedata.category(after)[0] in "MC" or unicodedata.category(before) == "Cf"
+                or after in "ﾞﾟーｰ々、。，．・）」』】ぁぃぅぇぉっゃゅょァィゥェォッャュョ" or before in "（「『【"):
+            continue
+        if before.isspace() or before.isascii() != after.isascii():
+            natural.append(i)
+        elif not before.isascii():
+            possible.append(i)
+    fits = [i for i in natural if max(units(name[:i].rstrip()), units(name[i:])) <= 9]
+    choices = fits or possible or natural
+    if not choices:
+        return [name]
+    cut = min(choices, key=lambda i: abs(units(name[:i])-units(name[i:])))
+    return [name[:cut].rstrip(), name[cut:]]
 
 
 def layout(columns, widths, lines):
@@ -220,7 +237,7 @@ def system(data):
     plan = layout(columns, widths, lines)
     # Wide drawings use the full width, with their connections listed below.
     wide = ' data-wide=""' if plan["width"] > 640 else ""
-    parts = [f'<svg class="flow system"{wide} viewBox="0 0 {plan["width"]} {plan["height"]}" '
+    parts = [f'<svg class="flow system"{wide} style="--natural:{plan["width"]}px" viewBox="0 0 {plan["width"]} {plan["height"]}" '
              f'role="group" aria-label="{escape(data["description"])}">',
              '<defs><marker id="arrow" viewBox="0 0 10 10" orient="auto" refX="9" refY="5" markerWidth="6" markerHeight="6">'
              '<path d="M0 0L10 5L0 10Z" fill="#665e55"/></marker></defs>']

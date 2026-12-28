@@ -38,6 +38,15 @@ def dense_system():
                               "request": "依頼"*40, "response": "結果"*40} for i in range(16)])
 
 
+def tall_system():
+    return dict(title="受付の内部構成", description="1つの境界に8サービスを置きます。",
+                boundaries=[dict(id="internal", name="社内")],
+                services=[dict(id=f"service-{i}", name=name, boundary="internal") for i, name in enumerate(
+                    ["受付", "Cloud Run 予約管理", "W"*14, "ｱｲｳｴｵｶﾞｷﾞｸﾞｱｲ", "照会", "計算", "記録", "通知"])],
+                connections=[{"from": f"service-{i}", "to": f"service-{i+1}", "request": "依頼", "response": "結果"}
+                             for i in range(7)])
+
+
 SANKEY = dict(kind="sankey", title="受付から完了までの流れ", unit="件", stages=[
     [dict(name="受付")],
     [dict(name="窓口", reason="本人確認の書類を待っているため、5件を保留"), dict(name="オンライン")],
@@ -178,6 +187,7 @@ def samples(folder):
             doc["pages"]["system"] = {"label": "構成", "blocks": [
                 {"diagram": dict(id="system-auth", system=SYSTEM)},
                 {"diagram": dict(id="system-all", system=dense_system())},
+                {"diagram": dict(id="system-tall", system=tall_system())},
             ]}
         if key == "preview-g03":
             path = folder / "sample.png"
@@ -497,8 +507,14 @@ def check_system(page):
     require(linked() == ["1q", "1s", "2q"], "system service")
     require([n.get_attribute("data-connection") for n in viewer.locator('.changes li.linked').all()] == ["1", "2"],
             "system service notes")
+    for select in (lambda: external.press("Enter"), external.click):
+        notes.nth(0).click()
+        select()
+        require(linked() == ["1q", "1s", "2q"] and notes.nth(0).get_attribute("aria-pressed") == "false",
+                "system connection to service")
     external.press("Escape")
     external.blur()
+    page.mouse.move(0, 0)
     require(not linked(), "system service reset")
     frame.evaluate("""() => {
         for (const graph of document.querySelectorAll('.flow.system')) {
@@ -532,6 +548,9 @@ def check_system_print(page):
             const svg = viewer.querySelector('.system').getBoundingClientRect()
             const list = viewer.querySelector('.changes').getBoundingClientRect()
             const hint = viewer.querySelector('figure>p')
+            const graph = viewer.querySelector('.system')
+            if (svg.height > 832 || !graph.hasAttribute('data-wide') && svg.width > graph.viewBox.baseVal.width + 1)
+                throw Error('system print size')
             if (!svg.height || list.top < svg.bottom || !hint.offsetHeight ||
                 svg.right > viewer.getBoundingClientRect().right + 1) throw Error('system print')
         }
@@ -557,6 +576,23 @@ def check_full_screen(browser, folder):
         require(len(before) == 2 and page.evaluate(route) == before, "system full screen routes")
         viewer.locator('.changes li').first.click()
         require(viewer.locator('.flow-edge.linked').count() == 2 and not errors, f"system full screen {errors}")
+        frame = viewer.locator('.diagram')
+        for _ in range(4):
+            viewer.get_by_role("button", name="拡大").click()
+            require(viewer.locator('.changes').evaluate("el => el.clientHeight") >= 160, "system zoomed list")
+        box = frame.bounding_box()
+        x, y = box["x"]+box["width"]/2, box["y"]+box["height"]/2
+        blank = frame.evaluate("""(el, [x, y]) => {
+            for (let dy = 0; dy < 200; dy += 5) {
+                if (!document.elementFromPoint(x, y-dy).closest('[role=button]')) return y-dy
+            }
+        }""", [x, y])
+        page.mouse.move(x, blank)
+        page.mouse.down()
+        page.mouse.move(x-150, blank, steps=5)
+        page.mouse.up()
+        require(frame.evaluate("el => el.scrollLeft") > 100, "system drag")
+        require(viewer.locator('.flow-edge.linked').count() == 2, "system selection after drag")
     print("system full screen ok")
 
 

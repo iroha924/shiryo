@@ -98,6 +98,20 @@ class SystemTests(unittest.TestCase):
         self.assertIn("&lt;権限&gt;", updated)
         self.assertEqual(load_report(updated)["pages"]["first"]["blocks"][1], doc["pages"]["first"]["blocks"][1])
 
+    def test_names(self):
+        from render.system import wrap
+        for name, expected in [
+            ("Authentication", ["Authentication"]),
+            ("Cloud Run 予約管理", ["Cloud Run", "予約管理"]),
+            ("注文 Kafka 連携基盤", ["注文 Kafka", "連携基盤"]),
+            ("長"*14, ["長"*7, "長"*7]),
+            ("WWWWWWWWWWWWWW", ["WWWWWWWWWWWWWW"]),
+        ]:
+            self.assertEqual(wrap(name), expected)
+        for name in ("ｱｲｳｴｵｶﾞｷﾞｸﾞｱｲ", "ガギグゲゴガギ", "予約管理サーバーの監視窓口"):
+            self.assertEqual("".join(wrap(name)), name)
+            self.assertNotIn(wrap(name)[-1][0], "ﾞﾟ\u3099ー")
+
     def test_routes(self):
         from render.system import layout
         rng = random.Random(7)

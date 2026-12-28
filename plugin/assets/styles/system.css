@@ -7,7 +7,7 @@
 .changes [data-connection] strong{display:inline!important}
 .changes [data-connection] i{display:block;font-style:normal}
 @media screen{
- #report .viewer .network-wrap:has([data-wide]){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px;max-width:none}
+ #report .viewer .network-wrap:has([data-wide]){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,auto) minmax(168px,1fr);gap:12px;max-width:none}
  .network-wrap:has([data-wide]) .changes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;align-content:start}
  .network-wrap:has([data-wide]) .changes li:nth-child(2){border-top:0}
  #report .viewer .system .flow-node:is(.branch,.terminal):not(.active){fill:var(--base);stroke:color-mix(in srgb,var(--muted) 42%,var(--base))}
@@ -18,6 +18,8 @@
 @media print{
  .network-wrap:has(.system){grid-template-columns:minmax(0,1fr)}
  .changes [data-connection]{break-inside:avoid}
- .viewer .diagram:has(.system) svg{width:100%;max-width:none}
+ .viewer .diagram:has(.system){break-inside:avoid}
+ .viewer .diagram:has(.system) svg{width:min(100%,var(--natural));max-width:none;max-height:220mm}
+ .viewer .diagram:has([data-wide]) svg{width:100%}
  .viewer figure:has(.system)>p{display:block!important}
 }
