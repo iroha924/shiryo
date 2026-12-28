@@ -17,11 +17,23 @@
 
 よく使うものの一部です。データは架空のものです。画像を押すと大きく表示できます。
 
-| | | |
-| :-: | :-: | :-: |
-| <img src="docs/images/flow.png" alt="フロー図の見本" width="280"><br>フロー図 | <img src="docs/images/sequence.png" alt="シーケンス図の見本" width="280"><br>シーケンス図 | <img src="docs/images/system.png" alt="システム構成図の見本" width="280"><br>システム構成図 |
-| <img src="docs/images/er.png" alt="ER図の見本" width="280"><br>ER図 | <img src="docs/images/gantt.png" alt="ガントチャートの見本" width="280"><br>ガントチャート | <img src="docs/images/mindmap.png" alt="マインドマップの見本" width="280"><br>マインドマップ |
-| <img src="docs/images/line.png" alt="折れ線グラフの見本" width="280"><br>折れ線グラフ | <img src="docs/images/sankey.png" alt="サンキー図の見本" width="280"><br>サンキー図 | <img src="docs/images/cases.png" alt="AI の評価結果の見本" width="280"><br>AI の評価結果 |
+<table>
+<tr>
+<td align="center"><img src="docs/images/flow.png" alt="フロー図の見本" width="280"><br>フロー図</td>
+<td align="center"><img src="docs/images/sequence.png" alt="シーケンス図の見本" width="280"><br>シーケンス図</td>
+<td align="center"><img src="docs/images/system.png" alt="システム構成図の見本" width="280"><br>システム構成図</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/er.png" alt="ER図の見本" width="280"><br>ER図</td>
+<td align="center"><img src="docs/images/gantt.png" alt="ガントチャートの見本" width="280"><br>ガントチャート</td>
+<td align="center"><img src="docs/images/mindmap.png" alt="マインドマップの見本" width="280"><br>マインドマップ</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/line.png" alt="折れ線グラフの見本" width="280"><br>折れ線グラフ</td>
+<td align="center"><img src="docs/images/sankey.png" alt="サンキー図の見本" width="280"><br>サンキー図</td>
+<td align="center"><img src="docs/images/cases.png" alt="AI の評価結果の見本" width="280"><br>AI の評価結果</td>
+</tr>
+</table>
 
 ## 導入
 
