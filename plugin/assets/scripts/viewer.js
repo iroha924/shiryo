@@ -141,7 +141,10 @@ function arrowTip(tip,back){
     }else layoutFlow(width,height)
    }
    const natural=box.height+(seq?38:0)
-   const cap=seq?natural:Math.max(natural,active.querySelector('.changes')?.children.length*44 || 0)
+   const items=active.querySelector('.changes')?.children
+   const last=items?.[items.length-1]
+   const listed=last?last.offsetTop+last.offsetHeight-items[0].offsetTop:0
+   const cap=seq?natural:Math.max(natural,listed)
    const extent=Math.ceil(outside+player+cap+5)
    active.style.setProperty('--extent',extent+'px')
    if(id && !full)viewer.style.setProperty('--space',Math.min(available,extent+toolbar.offsetHeight+parseFloat(style.gap))+'px')

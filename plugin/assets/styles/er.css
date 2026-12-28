@@ -12,7 +12,7 @@
 .viewer .er .flow-edge text{font-size:10px;stroke:none}
 .viewer .er .flow-edge>.route{marker-end:none}
 @media screen{
- .viewer .er .flow-edge.linked>.route{marker-end:none}
+ #report .viewer .er .flow-edge.linked>.route{marker-end:none}
  .viewer .er .er-column.linked .er-row{fill:color-mix(in srgb,var(--rust) 18%,var(--base))}
  .viewer:has(.er) .changes li b{min-width:26px}
  #report .viewer:has(.er) .changes li span{flex-wrap:nowrap}

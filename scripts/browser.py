@@ -734,6 +734,51 @@ def check_selection(browser, folder):
     print("selection ok")
 
 
+def check_diagram_style(browser, folder):
+    """Selected routes stand out in both themes, and lists fit and scale with the page."""
+    star = dict(title="配布", description="1つの起点から6つへ送ります。", nodes=["起点"]+[f"送り先{i}" for i in range(6)],
+                edges=[[0, i+1, "内容を確認してから担当者に送り、受領の連絡を待つ"] for i in range(6)])
+    failures = []
+    for theme in ("classic", "kohaku"):
+        doc = dict(version=1, id="style", title="図", theme=theme, summary=dict(title="概要", text="検証用"), pages=dict(
+            first=dict(label="図", blocks=[{"diagram": dict(id="net", network=star)},
+                                          {"diagram": dict(id="sys", system=SYSTEM)}, {"diagram": dict(id="er", er=ER)}])))
+        path = folder / f"style-{theme}.html"
+        path.write_text(render(doc), encoding="utf8")
+        with browser.new_page(offline=True, viewport=dict(width=1440, height=1100), color_scheme="light") as page:
+            page.goto(path.as_uri())
+            page.locator('[role=tab][data-section=first]').click()
+            for mode in ("light", "dark"):
+                page.evaluate("mode => document.documentElement.dataset.mode === mode || document.getElementById('mode').click()", mode)
+                for key in ("net", "sys", "er"):
+                    viewer = page.locator(f'[data-diagram={key}]')
+                    viewer.locator('.changes li').first.click()
+                    failures += [f"{theme} {mode} {key} {name}" for name in viewer.evaluate("""el => {
+                        const probe = document.createElement('i')
+                        probe.style.color = 'var(--rust)'
+                        el.append(probe)
+                        const accent = getComputedStyle(probe).color
+                        probe.remove()
+                        const list = el.querySelector('.changes'), found = []
+                        const route = getComputedStyle(el.querySelector('.flow-edge.linked .route'))
+                        if (route.stroke !== accent) found.push('selected route')
+                        if ((route.markerEnd === 'none') !== (el.dataset.diagram === 'er')) found.push('selected arrow')
+                        if (list.scrollHeight > list.clientHeight + 1) found.push('list cut off')
+                        return found
+                    }""")]
+                    viewer.locator('.changes li').first.press("Escape")
+        with browser.new_page(offline=True, viewport=dict(width=1920, height=1080)) as page:
+            for key in ("net", "sys", "er"):
+                page.goto(path.as_uri() + f"#diagrams/item/{key}/light")
+                page.reload()
+                sizes = page.locator('.expanded .changes li').first.evaluate(
+                    "li => [li, li.querySelector('strong')].map(el => parseFloat(getComputedStyle(el).fontSize))")
+                if sizes[1] < sizes[0]:
+                    failures.append(f"{theme} {key} full screen title {sizes}")
+    require(not failures, f"diagram style: {failures}")
+    print("diagram style ok")
+
+
 def check_full_screen(browser, folder):
     doc = dict(version=1, id="full", title="構成", summary=dict(title="概要", text="検証用"), pages=dict(
         first=dict(label="構成", blocks=[{"diagram": dict(id="system-auth", system=SYSTEM)}]),
@@ -898,6 +943,7 @@ def verify_browser():
                     require(printed == sections and not errors, f"{path.stem}: {printed}, {errors}")
                     print(path.stem, "ok")
             check_selection(browser, Path(tmp))
+            check_diagram_style(browser, Path(tmp))
             check_full_screen(browser, Path(tmp))
         finally:
             browser.close()

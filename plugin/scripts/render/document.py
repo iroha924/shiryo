@@ -381,7 +381,10 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     viewer = viewer.replace(" matchMedia('print').addEventListener('change',layout)\n", "")
                 if generator in MULTIPLE and generator not in ROUTED:
                     # Older reports keep the selection behavior they were published with.
-                    viewer = viewer.replace("children.length*44", "children.length*60")
+                    start = viewer.index("   const items=active")
+                    stop = viewer.index("   const extent=", start)
+                    viewer = (viewer[:start] + "   const cap=seq?natural:Math.max(natural,"
+                              "active.querySelector('.changes')?.children.length*60 || 0)\n" + viewer[stop:])
                     viewer = viewer.replace("frame.querySelector('.network')?Infinity:width*1.7", "Infinity")
                     start = viewer.index("   // Releasing a drag")
                     viewer = viewer[:start] + viewer[viewer.index("   return button\n", start):]
@@ -397,7 +400,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                             "if(full && !frame.querySelector('.routed') && factor>0){\n     const chain",
                         "const natural=box.height":
                             "const list=frame.querySelector('.routed[data-wide]')?180:0\n   const natural=box.height",
-                        ".children.length*44 || 0)": ".children.length*44 || 0)+list",
+                        "Math.max(natural,listed)": "list?natural+12+Math.max(168,listed):Math.max(natural,listed)",
                         "const height=body.clientHeight-player": "const height=body.clientHeight-player-list",
                     }.items():
                         require(viewer.count(old) == 1, "unexpected viewer runtime")
