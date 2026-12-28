@@ -1337,6 +1337,79 @@ def check_tab_position(browser, folder):
     print("tab position ok")
 
 
+def check_cases(browser, folder):
+    """Filter, open, search and print judged questions without mixing up their answers."""
+    from render.document import asset
+    question = "試用期間中でも在宅勤務はできますか？"
+    verdicts = [("correct", "wrong"), ("wrong", "correct"), ("pending", "excluded"), ("wrong", "wrong")]
+    rows = [dict(id=f"Q-{i:03}", area=("規定", "手続き")[i % 2], question=question if i < 2 else f"質問その{i}" + "long" * 60 * (i == 3),
+                 expected=f"期待{i:03}", results=[dict(verdict=v, answer=f"{name}{i:03}" + "x" * 300 * (i == 3), reason=f"{name}理由{i:03}")
+                                                for name, v in zip(("旧", "新"), verdicts[i % 4])]) for i in range(40)]
+    doc = json.loads(asset("examples/example.json"))
+    doc["pages"] = dict(cases=dict(label="質問", blocks=[{"cases": dict(methods=["旧方式", "とても長い名前の新しい方式"], rows=rows)},
+        {"table": dict(title="明細", columns=["ID", "値"], rows=[[str(i), "a"] for i in range(30)])}]))
+    path = folder / "cases.html"
+    path.write_text(render(doc), encoding="utf8")
+    for width in (1440, 1024, 760):
+        with browser.new_context(offline=True, viewport=dict(width=width, height=900)) as context:
+            context.set_default_timeout(8000)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(path.as_uri())
+            page.locator("[role=tab][data-section=cases]").click()
+            root = page.locator(".cases")
+            shown = lambda: root.locator(".case:not([hidden])").evaluate_all("all => all.map(el => el.dataset.id)")
+            query, area, verdict = (root.locator(s) for s in ("input", "[data-pick=area]", "[data-pick=verdict]"))
+            boxes = [el.bounding_box() for el in (query, area, verdict)]
+            require(len({box["height"] for box in boxes}) == 1, f"case controls {boxes}")
+            looks = page.locator("select").evaluate_all("""all => all.filter(el => getComputedStyle(el).appearance !== 'none' ||
+                !getComputedStyle(el).backgroundImage.includes('svg') || parseFloat(getComputedStyle(el).paddingRight) < 24).length""")
+            require(looks == 0, f"{looks} selects keep the browser's arrow")
+            require(len(shown()) == 40, "all cases")
+            columns = root.evaluate("""el => ['.case-head', '.case summary'].map(row => [...el.querySelector(row).children]
+                .filter(cell => cell.textContent).map(cell => Math.round(cell.getBoundingClientRect().left)).join())""")
+            require(columns[0] == columns[1], f"case columns {columns}")
+            for n in (0, 1, 3):
+                case = root.locator(".case").nth(n)
+                case.locator("summary").click()
+                words = case.locator(".case-body").inner_text()
+                require(all(f"{name}{n:03}" in words for name in ("期待", "旧", "新", "旧理由", "新理由")), f"case {n}")
+                require(page.evaluate("document.documentElement.scrollWidth <= innerWidth") and
+                        case.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), f"case {n} overflows at {width}")
+            root.locator(".case summary").first.press("Enter")
+            require(not root.locator(".case").first.evaluate("el => el.open"), "close by keyboard")
+            area.select_option("手続き")
+            verdict.select_option("1-correct")
+            require(shown() == [f"Q-{i:03}" for i in range(1, 40, 4)], "area and verdict")
+            query.fill("ｑ-００５")
+            require(shown() == ["Q-005"] and root.locator("output").inner_text() == "1 / 40件", "full-width search")
+            query.fill("存在しない語")
+            require(not shown() and "該当する質問がありません" in root.locator("output").inner_text(), "no match")
+            query.fill("")
+            # The page-wide search reaches filtered-out questions and puts the filter back afterwards.
+            page.keyboard.press("ControlOrMeta+k")
+            page.locator("#find-box input").fill("新理由000")
+            page.locator("#find-box .find-list button").first.click()
+            first = root.locator(".case").first
+            require(first.get_by_text("新理由000").is_visible(), "search reveals a filtered case")
+            page.keyboard.press("Escape")
+            require(not first.is_visible() and len(shown()) == 10 and area.input_value() == "手続き", "search restores the filter")
+            page.keyboard.press("ControlOrMeta+k")
+            page.locator("#find-box input").fill("質問その7")
+            hit = page.locator("#find-box .find-list button")
+            hit.filter(has_text="Q-007").wait_for()
+            require(hit.count() == 1, "question found once with its id")
+            page.keyboard.press("Escape")
+            page.evaluate("dispatchEvent(new Event('beforeprint'))")
+            page.emulate_media(media="print")
+            state = root.evaluate("""el => [...el.querySelectorAll('.case')].filter(c => c.offsetHeight).map(c =>
+                [c.querySelector('summary').offsetHeight > 0, c.querySelector('.reason').offsetHeight > 0])""")
+            require(state == [[True, True]] * 10 and not query.is_visible(), f"printed cases {len(state)}")
+            require(not errors, f"cases {errors}")
+    print("cases ok")
+
+
 def check_mixed(browser, folder):
     """Every kind of diagram twice, in two chapters: using one must leave all the others alone."""
     from render.document import asset
@@ -1668,5 +1741,6 @@ def verify_browser():
             check_mixed(browser, Path(tmp))
             check_conditions(browser, Path(tmp))
             check_tab_position(browser, Path(tmp))
+            check_cases(browser, Path(tmp))
         finally:
             browser.close()

@@ -114,6 +114,8 @@ def page_icon(page):
         return 2
     if "chart" in kinds:
         return 1
+    if "cases" in kinds:
+        return 4
     if "timeline" in kinds:
         return 2
     if "comparison" in kinds:
@@ -148,7 +150,7 @@ def panels(kind, values, destinations=None):
 
 
 def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None,
-          images=False, snippet=None, math_chars=None, page_index=0, conditions=None):
+          images=False, snippet=None, math_chars=None, page_index=0, extras=None):
     allowed = "heading text note code list table chart source"
     if modern:
         allowed += " cards columns comparison timeline"
@@ -158,15 +160,15 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
         allowed += " image"
     if math_chars is not None:
         allowed += " math paragraph"
-    if conditions:
-        allowed += " conditions"
+    if extras:
+        allowed += " " + " ".join(extras)
     fields(item, "", allowed)
     require(len(item) == 1, "one kind per block")
     key, value = next(iter(item.items()))
     if key in ("cards", "columns", "timeline"):
         return panels(key, value, destinations)
-    if key == "conditions":
-        return conditions(value)
+    if extras and key in extras:
+        return extras[key](value)
     if key == "math":
         return formula(value, "block", math_chars)
     if key == "paragraph":
@@ -236,9 +238,9 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
 
 
 def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False,
-              images=False, snippet=None, math_chars=None, page_index=0, conditions=None):
+              images=False, snippet=None, math_chars=None, page_index=0, extras=None):
     content = "".join(block(item, modern, destinations, icon, expanded, diagram,
-                            index if tables else None, images, snippet, math_chars, page_index, conditions)
+                            index if tables else None, images, snippet, math_chars, page_index, extras)
                       for index, item in enumerate(page["blocks"]))
     return f'<article class="box content">{content}</article>'
 

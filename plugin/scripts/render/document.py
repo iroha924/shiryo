@@ -17,11 +17,13 @@ from render.er import er
 from render.gantt import gantt
 from render.mindmap import mindmap
 from render.conditions import conditions
+from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.13"
-CONDITIONS = STEADY_TABS = (GENERATOR,)
+GENERATOR = "1.11.14"
+CASES = (GENERATOR,)
+CONDITIONS = STEADY_TABS = ("1.11.13",) + CASES
 MINDMAP = ("1.11.12",) + CONDITIONS
 GANTT = ("1.11.11",) + MINDMAP
 ROUTED = ("1.11.10",) + GANTT
@@ -261,6 +263,14 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
     has_conditions = "conditions" in doc.get("evaluation", {}) or any(
         isinstance(block, dict) and "conditions" in block for page in doc.get("pages", {}).values() for block in page["blocks"])
     require(not has_conditions or generator in CONDITIONS, "conditions requires generator 1.11.13 or later")
+    has_cases = sum(isinstance(block, dict) and "cases" in block for page in doc.get("pages", {}).values() for block in page["blocks"])
+    require(not has_cases or generator in CASES, "cases requires generator 1.11.14 or later")
+    require(has_cases < 2, "expected one cases block")
+    extras = {}
+    if generator in CONDITIONS:
+        extras["conditions"] = conditions
+    if generator in CASES:
+        extras["cases"] = partial(cases, evaluation=doc.get("evaluation"))
     diagram_ids = set()
 
     def inline_diagram(data):
@@ -304,7 +314,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             body = page_html(page, modern, destinations - {key} if interactive else None, generator in FONT_VERSIONS,
                              generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES,
                              generator in IMAGES, snippet, math_chars, index,
-                             conditions if generator in CONDITIONS else None)
+                             extras)
             icon = page_icon(page) if modern else (3, 4, 11, 0)[index % 4]
             pages.append((key, page["label"], icon, body))
         if generator in CODE and any(
@@ -531,6 +541,22 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             }.items():
                 require(search.count(old) == 1, "unexpected search runtime")
                 search = search.replace(old, new)
+        if has_cases:
+            js += "\n" + asset("scripts/cases.js")
+            for old, new in {
+                ".compare,summary,": ".compare,summary:not(.case>summary),.case>summary .verdict,.case-tools,",
+                "context:el.closest('figure')?": "context:el.closest('.case')?.dataset.id || (el.closest('figure')?",
+                "'図・画像':''}": "'図・画像':'')}",
+                "   if(p.matches('details:not([open])')){\n":
+                    "   if(p.matches('.case[hidden]')){\n"
+                    "    const list=p.closest('.cases')\n"
+                    "    p.hidden=false\n"
+                    "    actions.push(()=>list.dispatchEvent(new Event('shiryo-filter')))\n"
+                    "   }\n"
+                    "   if(p.matches('details:not([open])')){\n",
+            }.items():
+                require(search.count(old) == 1, "unexpected search runtime")
+                search = search.replace(old, new)
         if has_math:
             extra += asset("styles/formulas.css")
             js += "\n" + asset("scripts/formulas.js")
@@ -568,6 +594,10 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extra += asset("styles/mindmap.css")
     if generator in STEADY_TABS:
         extra += asset("styles/motion.css")
+    if generator in CASES:
+        extra += asset("styles/controls.css")
+    if has_cases:
+        extra += asset("styles/cases.css")
     if has_conditions:
         extra += asset("styles/conditions.css")
     if "confusion" in chart_kinds:
