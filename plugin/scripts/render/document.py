@@ -21,8 +21,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.19"
-PRESENT = (GENERATOR,)
+GENERATOR = "1.11.20"
+SETTLED = (GENERATOR,)
+PRESENT = ("1.11.19",) + SETTLED
 CHANGES = ("1.11.18",) + PRESENT
 REVIEWED = ("1.11.17",) + CHANGES
 RESUME = ("1.11.16",) + REVIEWED
@@ -92,6 +93,34 @@ def one_sided(doc):
                            for name, key in (("rows", "results"), ("withheld", "verdicts"))
                            for item in (data.get(name) if isinstance(data.get(name), list) else []))
     return False
+
+
+def counted(doc, facts):
+    """Say which questions the totals hold, when the two methods do not simply share all of them."""
+    names, total = doc["evaluation"]["methods"], int(facts["total"])
+    for page in doc.get("pages", {}).values():
+        for block in page["blocks"]:
+            data = block.get("cases") if isinstance(block, dict) else None
+            if not isinstance(data, dict) or data.get("methods", names) != names:
+                continue
+            alone = one_sided(doc)
+            if data.get("scope") == "part":
+                # Questions that are not listed cannot be matched here.
+                text = "集計は、両方の回にある質問だけが対象です。" if alone else ""
+            else:
+                pairs = [([result.get("verdict") if isinstance(result, dict) else None for result in row["results"]], 1)
+                         for row in data["rows"] if isinstance(row, dict) and isinstance(row.get("results"), list)]
+                pairs += [(item["verdicts"], item.get("count")) for item in data.get("withheld", [])
+                          if isinstance(item, dict) and isinstance(item.get("verdicts"), list)]
+                both = sum(count for verdicts, count in pairs if isinstance(count, int) and all(key in ("correct", "wrong") for key in verdicts))
+                if both != total:
+                    text = (f"集計の{total}問は、判定済みの質問を{names[0]}と{names[1]}で別々に数えたものです。"
+                            f"両方で判定済みの質問は{both}問なので、正答率の差には質問の違いも含まれます。")
+                else:
+                    text = f"集計は、両方の回にある{total}問だけが対象です。" if alone else ""
+            text += "片方の回にしかない質問は含みません。" if alone else ""
+            return f'<p class="shared-only">{escape(text)}</p>' if text else ""
+    return ""
 
 
 def summary(doc, facts, guide=False, navigation="", strict=False, shared=""):
@@ -270,7 +299,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         navigation = panels("cards", cards, destinations - {"summary"} if interactive else None)
     guide = generator in VIEWERS and not facts
     shared = ""
-    if facts and generator in CHANGES and one_sided(doc):
+    if facts and generator in SETTLED:
+        shared = counted(doc, facts)
+    elif facts and generator in CHANGES and one_sided(doc):
         shared = f'<p class="shared-only">集計は、両方の回にある{int(facts["total"])}問だけが対象です。片方の回にしかない質問は含みません。</p>'
     intro = summary(doc, facts, guide, navigation if guide else "", generator in REVIEWED, shared)
     if not guide:
@@ -296,7 +327,7 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         extras["conditions"] = partial(conditions, strict=generator in REVIEWED)
     if generator in CASES:
         extras["cases"] = partial(cases, evaluation=doc.get("evaluation"), drill=generator in WITHHELD, limited=generator in REVIEWED,
-                                  compare=generator in CHANGES)
+                                  compare=generator in CHANGES, summed=generator in SETTLED)
     diagram_ids = set()
 
     def inline_diagram(data):
@@ -652,6 +683,17 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     old = "  origin={mark,from,y,before,change}\n"
                     require(drill.count(old) == 1, "unexpected drill runtime")
                     drill = drill.replace(old, old + "  back.dataset.from=from\n  back.hidden=false\n")
+                if generator in SETTLED:
+                    # A presentation puts the way back and its description back as they were.
+                    for old, new in {
+                        ";(()=>{\n const root=document.querySelector('.cases:has(.case-tools)')":
+                            "let keepOrigin\n;(()=>{\n const root=document.querySelector('.cases:has(.case-tools)')",
+                        " let origin\n": " let origin\n keepOrigin=()=>{\n  const kept=origin, words=[back.textContent,note.textContent], from=back.dataset.from\n"
+                                        "  return ()=>{\n   origin=kept\n   banner.hidden=!kept\n   ;[back.textContent,note.textContent]=words\n"
+                                        "   back.dataset.from=from\n  }\n }\n",
+                    }.items():
+                        require(drill.count(old) == 1, "unexpected drill runtime")
+                        drill = drill.replace(old, new)
                 js += drill
                 extra += asset("styles/drill.css")
             for old, new in {
@@ -707,7 +749,14 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         js += "\n" + search
         if generator in PRESENT:
             extra += asset("styles/present.css")
-            js += "\n" + asset("scripts/present.js")
+            js += "\n" + asset("scripts/present.js" if generator in SETTLED else "legacy/present-1.11.19.js")
+        if generator in SETTLED:
+            extra += asset("styles/case-moves.css")
+            # A presentation decides by itself which chapters the history may show.
+            for old in ("function restoreTab(){\n", " function route(){\n"):
+                require(js.count(old) <= 1, "unexpected report runtime")
+                js = js.replace(old, old + "  if(document.documentElement.classList.contains('presenting'))return\n")
+            require("'presenting'))return" in js, "unexpected report runtime")
     if generator in FONT_VERSIONS:
         theme_attr += f' data-font="{name}"'
         js = js.replace("⌘C", "Cmd+C")

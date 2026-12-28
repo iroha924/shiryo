@@ -1,0 +1,5 @@
+.case-moves{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 20px;margin:0 0 14px;font-size:.92rem}
+.case-moves span:first-child{color:var(--muted)}
+.case-moves b{margin-left:4px;font-size:1.05rem}
+#report .case-filtered{margin:0 0 10px;color:var(--muted);font-size:.92rem}
+.case-filtered[hidden]{display:none}

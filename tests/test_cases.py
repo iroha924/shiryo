@@ -256,6 +256,48 @@ class CaseTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
                 execute("create", "bad", bad)
 
+    def test_runs_compare_the_original_text(self):
+        execute = self.files()
+        item = lambda verdict, **more: dict(dict(id="A", area="A", question="文字列", verdict=verdict), **more)
+        for i, (first, second, label) in enumerate(((dict(expected="A B"), dict(expected="AB"), "期待回答"),
+                                                   (dict(question="1 2 を表示"), dict(question="12 を表示"), "質問文"),
+                                                   (dict(question="①の意味"), dict(question="1の意味"), "質問文"))):
+            doc = report([], [["A", 1, 0, 1]])
+            doc["pages"]["cases"]["blocks"] = [{"cases": dict(runs=[[item("wrong", **first)], [item("correct", **second)]])}]
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, f"case A.*{label}"):
+                execute("create", f"text{i}", doc)
+        doc["pages"]["cases"]["blocks"] = [{"cases": dict(runs=[[item("wrong", expected="A B")], [item("correct")]])}]
+        self.assertIn("A B", plain(shown(load_report(execute("create", "single", doc).read_text(encoding="utf8")))[0]))
+
+    def test_totals_of_different_questions_are_named(self):
+        whole = lambda doc, *version: plain(render(doc, *version).split("</main>")[0])
+        one = dict(id="C", area="A", question="質問 C", results=[None, dict(verdict="correct")])
+        for other in ("pending", "excluded"):
+            rows = [case("A", "correct", other, area="A"), case("B", other, "wrong", area="A")]
+            for listed, alone in ((rows, 0), (rows + [one], 2)):
+                text = whole(report(listed, [["A", 1, 1, 0]]))
+                self.assertEqual(text.count("両方で判定済みの質問は0問"), 2)
+                self.assertEqual(text.count("片方の回にしかない質問は含みません"), alone)
+                self.assertNotIn("両方の回にある1問", text)
+        withheld = [dict(area="A", verdicts=["correct", "pending"], count=1), dict(area="A", verdicts=["pending", "wrong"], count=1)]
+        self.assertIn("両方で判定済みの質問は1問", whole(report([case("a", "wrong", "correct", area="A")], [["A", 2, 1, 1]], withheld=withheld)))
+        part = whole(report([case("a", "wrong", "correct", area="A"), one], [["A", 9, 1, 5]], scope="part"))
+        self.assertIn("集計は、両方の回にある質問だけが対象です", part)
+        self.assertNotIn("9問だけ", part)
+        self.assertNotIn("判定済みの質問を", whole(report([case("a", "wrong", "correct", area="A")], [["A", 1, 0, 1]])))
+
+    def test_changes_remain_when_every_question_is_private(self):
+        execute = self.files()
+        rows = [dict(case("S1", "wrong", "correct", area="A"), question="秘密の質問その一", private=True),
+                dict(case("S2", "correct", "wrong", area="A"), question="秘密の質問その二", private=True)]
+        for name, listed, total in (("all", rows, 2), ("mixed", rows + [case("a", "correct", "correct", area="A")], 3)):
+            raw = execute("create", name, report(listed, [["A", total, total - 1, total - 1]])).read_text(encoding="utf8")
+            self.assertNotIn("秘密", raw)
+            text = plain(shown(load_report(raw))[0])
+            self.assertIn("改善 1", text)
+            self.assertIn("悪化 1", text)
+            self.assertEqual("<button" in shown(load_report(raw))[0], name == "mixed")
+
     def test_one_sided_private_and_invalid(self):
         execute = self.files()
         hidden = dict(id="S", area="A", question="片方だけの秘密の質問", results=[None, dict(verdict="wrong", answer="片方だけの秘密の回答")], private=True)
@@ -354,6 +396,8 @@ class CaseTests(unittest.TestCase):
                          "7ddcce5d20bc81195f06d1995ea96a3ee2e592ae5c65c04bbecc24ced3265862")
         self.assertEqual(hashlib.sha256(render(linked, "1.11.18").encode()).hexdigest(),
                          "01545df950876be9f8162b24af0f64b67f92a210bfcaf89e97cd7582317ac4aa")
+        self.assertEqual(hashlib.sha256(render(linked, "1.11.19").encode()).hexdigest(),
+                         "510cebc885025d81b94f06d830bb7be4c7bb4b066a5af081c4c1455fbc34f80e")
         with self.assertRaisesRegex(ValueError, "1.11.15"):
             render(report([case("a", "correct")], methods=["x"], withheld=[dict(verdicts=["wrong"], count=1)]), "1.11.14")
         with self.assertRaisesRegex(ValueError, "1.11.14"):

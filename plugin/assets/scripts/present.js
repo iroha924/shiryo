@@ -7,7 +7,32 @@
  const name=i=>tabs[i].querySelector('span').textContent
  // Remembered while the report stays open.
  const order=tabs.map((tab,i)=>({i,on:true}))
- let show, step=0, saved
+ let show, step=0, saved, settle
+ const lists=[...report.querySelectorAll('.cases:has(.case-tools)')]
+ // The search fields are out of sight, so say that a list is not complete.
+ const tell=lists.map(el=>{
+  const note=document.createElement('p')
+  note.className='case-filtered'
+  note.setAttribute('role','status')
+  note.hidden=true
+  el.querySelector('.case-head').before(note)
+  const update=()=>{
+   const all=el.querySelectorAll('.case').length, shown=el.querySelectorAll('.case:not([hidden])').length
+   note.hidden=!saved || shown===all
+   note.textContent=note.hidden?'':'絞り込み中・'+(listedCases().withheld?'公開分':'')+all+'問中'+shown+'問を表示'
+  }
+  el.querySelector('.case-tools').addEventListener('input',update)
+  el.addEventListener('shiryo-filter',update)
+  return update
+ })
+ const keepFilters=()=>lists.map(el=>{
+  const fields=[...el.querySelectorAll('.case-tools :is(input,select)')], values=fields.map(field=>field.value), change=el.dataset.change || ''
+  return ()=>{
+   fields.forEach((field,i)=>field.value=values[i])
+   el.dataset.change=change
+   el.dispatchEvent(new Event('shiryo-filter'))
+  }
+ })
  function draw(focus){
   list.replaceChildren(...order.map((item,n)=>{
    const row=document.createElement('li'), label=document.createElement('label'), check=document.createElement('input')
@@ -58,9 +83,11 @@
   report.dispatchEvent(new Event('shiryo-print'))
   show=order.filter(item=>item.on).map(item=>item.i)
   saved={tab:tabs.findIndex(tab=>tab.getAttribute('aria-selected')==='true'),x:scrollX,y:scrollY,hash:location.hash,
-   places:typeof places==='undefined'?null:new Map(places),full:false}
+   places:typeof places==='undefined'?null:new Map(places),full:false,
+   lists:[...keepFilters(),typeof keepOrigin==='undefined'?null:keepOrigin?.()]}
   root.classList.add('presenting')
   bar.hidden=false
+  tell.forEach(update=>update())
   go(0)
   next.focus({preventScroll:true})
   // Some viewers refuse full screen; the presentation then fills the window.
@@ -68,12 +95,13 @@
  }
  function end(){
   if(!saved)return
-  const {tab,x,y,hash,places:kept,full}=saved
+  const {tab,x,y,hash,places:kept,full,lists:undo}=saved
   saved=show=null
   root.classList.remove('presenting')
   bar.hidden=true
   document.querySelector('.case-origin button')?.removeAttribute('hidden')
   selectTab(tab,false)
+  undo.forEach(restore=>restore?.())
   if(kept){
    places.clear()
    for(const [key,value] of kept)places.set(key,value)
@@ -82,8 +110,14 @@
   const back=()=>window.scrollTo(x,y)
   back()
   launch.focus({preventScroll:true})
-  if(full && document.fullscreenElement)document.exitFullscreen().then(()=>requestAnimationFrame(back),()=>{})
+  if(full && document.fullscreenElement){
+   // The page may move once more while it leaves full screen, unless the reader has gone on by then.
+   settle=back
+   document.exitFullscreen().then(()=>requestAnimationFrame(()=>{settle?.();settle=null}),()=>{})
+  }
  }
+ for(const type of ['pointerdown','wheel','keydown'])addEventListener(type,()=>{settle=null},{capture:true,passive:true})
+ report.addEventListener('chapter',()=>{settle=null})
  launch.onclick=()=>{draw();box.showModal()}
  box.querySelector('.present-cancel').onclick=()=>box.close()
  box.onclick=event=>{if(event.target===box)box.close()}
@@ -117,6 +151,12 @@
   if(n>=0)go(n)
  }
  addEventListener('click',follow,true)
+ // The history of the browser may hold other chapters of this report.
+ addEventListener('hashchange',()=>{
+  if(!saved)return
+  const n=show.indexOf(sections.indexOf(location.hash.slice(1)))
+  if(n>=0)go(n)
+ })
  // Whether the focused part uses the key itself.
  function busy(element,key){
   if(element.closest('input,select,textarea'))return true

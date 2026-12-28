@@ -95,7 +95,7 @@ def combine(runs):
             require(known["results"][side] is None, f"duplicate case id: {row['id']}")
             for key, label in dict(question="質問文", expected="期待回答", area="分野").items():
                 if key in shared and key in known:
-                    same = isinstance(shared[key], str) and isinstance(known[key], str) and squeeze(shared[key]) == squeeze(known[key])
+                    same = isinstance(shared[key], str) and shared[key] == known[key]
                     require(same, f"case {row['id']}: {label}が2回で違います。同じ質問として比べてよいか確認してください")
             known.update({key: value for key, value in shared.items() if key not in known})
             known["results"][side] = result
@@ -238,7 +238,7 @@ def value(obj, key):
     return escape(obj[key]) if key in obj else MISSING
 
 
-def cases(data, evaluation=None, drill=False, limited=False, compare=False):
+def cases(data, evaluation=None, drill=False, limited=False, compare=False, summed=False):
     fields(data, "rows", "methods scope total withheld")
     methods, linked = compared(data, evaluation)
     rows = array(data["rows"], 0 if "withheld" in data else 1, 1000)
@@ -286,6 +286,11 @@ def cases(data, evaluation=None, drill=False, limited=False, compare=False):
         bar = (f'<div class="case-changes" role="group" aria-label="変化で絞り込む"><span>{escape(methods[0])} → {escape(methods[1])}{" （掲載分）" if part else ""}</span>'
                + "".join(f'<button type="button" data-change="{key}" aria-pressed="false">{escape(label)} <b>{found[key]}</b></button>'
                          for key, label in labels.items() if found[key] or key in ("improved", "worsened")) + "</div>")
+        if summed and not rows:
+            # Without a list there is nothing to filter, but the totals still tell what changed.
+            bar = (f'<p class="case-moves"><span>{escape(methods[0])} → {escape(methods[1])}{" （掲載分）" if part else ""}</span>'
+                   + "".join(f"<span>{escape(label)} <b>{found[key]}</b></span>"
+                             for key, label in labels.items() if found[key] or key in ("improved", "worsened")) + "</p>")
         if linked and methods == evaluation["methods"] and "conditions" in evaluation:
             bar += conditions_note(evaluation["conditions"])
     areas = list(dict.fromkeys(row["area"] for row in rows if "area" in row))
@@ -318,7 +323,7 @@ def cases(data, evaluation=None, drill=False, limited=False, compare=False):
                     f'</summary><div class="case-body"><section class="expected"><h3>期待回答</h3><p>{value(row, "expected")}</p></section>'
                     f'<div class="answers">{answers}</div></div></details>')
     width = min(14, max([4, *(len(row["id"]) for row in rows)]))
-    listing = ""
+    listing = bar if summed and not rows else ""
     if rows:
         listing = (bar + '<div class="case-tools" hidden><input type="search" placeholder="質問、回答、理由、IDで探す" '
                    f'aria-label="質問ごとの結果を探す" autocomplete="off">{pick}<output></output></div>'

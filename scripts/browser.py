@@ -1797,6 +1797,19 @@ def check_present(browser, folder):
                 box.get_by_role("button", name="始める").click()
                 page.wait_for_function("full => !!document.fullscreenElement === full", arg=full)
 
+            # A diagram that filled the window stays in the history of the browser.
+            page.evaluate("location.hash = document.querySelector('.viewer') ? 'diagrams/flow' : ''")
+            page.wait_for_function("document.querySelector('.viewer.expanded')")
+            page.evaluate("location.hash = 'discussion'")
+            page.wait_for_function("!document.querySelector('.viewer.expanded')")
+            choose("考察")
+            page.evaluate("history.back()")
+            page.wait_for_function("location.hash === '#diagrams/flow'")
+            page.wait_for_timeout(100)
+            require(chapter() == "discussion" and not page.locator(".viewer").first.is_visible(), f"diagram from the history {chapter()}")
+            page.locator("#present-bar button").last.click()
+            page.wait_for_function("!document.fullscreenElement && !document.documentElement.classList.contains('presenting')")
+            page.reload()
             # Start in the middle of a chapter with a remembered place in another one.
             tab("long")
             page.evaluate("scrollTo(0, 1500)")
@@ -1863,7 +1876,9 @@ def check_present(browser, folder):
             page.wait_for_function("y => Math.abs(scrollY - y) < 2", arg=left)
             require(chapter() == "discussion" and page.url == url and page.locator("#tabs").is_visible(), "return after presenting")
             tab("long")
-            require(y() == 1500, f"reading place in another chapter {y()}")
+            require(chapter() == "long" and y() == 1500, f"reading place in another chapter {chapter()} {y()}")
+            page.wait_for_timeout(200)
+            require(chapter() == "long" and y() == 1500, f"leaving full screen moves the next chapter to {y()}")
             # The choice is remembered, a mark reaches a chosen list, and the way back stays in step.
             launch()
             names = [text.strip() for text in page.locator("#present-box li:has(input:checked)").all_inner_texts()]
@@ -1918,6 +1933,84 @@ def check_present(browser, folder):
             require(chapter() == "summary", "way back works after presenting")
             require(not errors, f"present {errors}")
     print("present ok")
+
+
+def check_present_lists(browser, folder):
+    """Presenting names a filtered list, ignores the history and gives filters and the way back back."""
+    row = lambda i, *verdicts: dict(id=i, area="A", question=f"質問の{i}", results=[dict(verdict=v) for v in verdicts])
+    doc = dict(version=1, id="present", title="評価", summary=dict(title="要約", text="本文"),
+               evaluation=dict(methods=["現行", "改良"], rows=[["A", 2, 1, 1], ["B", 1, 1, 1]]),
+               pages=dict(cases=dict(label="質問", blocks=[{"cases": dict(rows=[
+                   row("一件目", "wrong", "correct"), row("二件目", "correct", "wrong"), dict(row("三件目", "correct", "correct"), area="B")])}])))
+    path = folder / "present-lists.html"
+    path.write_text(render(doc), encoding="utf8")
+    with browser.new_context(offline=True, viewport=dict(width=1280, height=720)) as context:
+        context.add_init_script("Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('refused'))")
+
+        def opened(*hashes):
+            page = context.new_page()
+            for part in hashes or ("",):
+                page.goto(path.as_uri() + part)
+            return page
+
+        def choose(page, *names):
+            page.locator("#present-open").click()
+            for item in page.locator("#present-box li").all():
+                item.locator("input").set_checked(item.inner_text().strip() in names)
+            page.locator(".present-start").click()
+
+        chapter = lambda page: page.locator("[role=tab][aria-selected=true]").get_attribute("data-section")
+        shown = lambda page: page.locator(".case:not([hidden])").count()
+        # The history goes back and forth between chapters.
+        page = opened("#graphs", "#cases", "#summary")
+        page.go_back()
+        choose(page, "質問", "要約")
+        for move, name in ((page.go_back, "summary"), (page.go_forward, "cases"), (page.go_forward, "summary")):
+            move()
+            page.wait_for_timeout(100)
+            label = dict(cases="質問", summary="要約")[name]
+            require(chapter(page) == name and page.locator("#page" + str(["summary", "graphs", "cases"].index(name))).is_visible()
+                    and page.locator("#present-bar span").inner_text().endswith(label), f"history while presenting {chapter(page)}")
+        # A filter that was set before stays, is named and shows no search word.
+        page = opened("#cases")
+        note = page.locator(".case-filtered")
+        for pick, count in ((lambda: page.locator(".case-tools input").fill("一件目"), 1), (lambda: page.locator("[data-pick=area]").select_option("A"), 2),
+                            (lambda: page.locator("[data-pick=verdict]").select_option("1-wrong"), 1), (lambda: page.locator(".case-tools input").fill("なし"), 0)):
+            pick()
+            require(not note.is_visible(), "note outside a presentation")
+            choose(page, "質問")
+            require(note.inner_text() == f"絞り込み中・3問中{count}問を表示", f"filtered list {note.inner_text()}")
+            page.keyboard.press("Escape")
+            require(shown(page) == count and not note.is_visible(), "filter after presenting")
+            page.locator(".case-tools input").fill("")
+            for part in ("area", "verdict"):
+                page.locator(f"[data-pick={part}]").select_option("")
+        choose(page, "質問")
+        require(not note.is_visible(), "complete list")
+        page.locator("button[data-change=improved]").click()
+        require(note.inner_text().endswith("中1問を表示"), "change picked while presenting")
+        page.keyboard.press("Escape")
+        require(shown(page) == 3 and page.locator("button[data-change][aria-pressed=true]").count() == 0, "change after presenting")
+        # Marks followed while presenting leave the list as it was.
+        choose(page, "要約", "質問")
+        page.locator(".stats .drill").nth(1).click()
+        require(chapter(page) == "cases" and shown(page) == 1, "mark while presenting")
+        page.keyboard.press("Escape")
+        require(chapter(page) == "cases" and shown(page) == 3 and page.locator("[data-pick=verdict]").input_value() == ""
+                and not page.locator(".case-origin").is_visible(), "list after following a mark")
+        # A way back from before the presentation survives other chapters.
+        page = opened()
+        page.locator(".stats .drill").nth(1).click()
+        text = page.locator(".case-origin").inner_text()
+        for names in (("要約",), ("要約", "質問")):
+            choose(page, *names)
+            if len(names) > 1:
+                page.locator(".stats .drill").first.click()
+            page.keyboard.press("Escape")
+            require(chapter(page) == "cases" and shown(page) == 1 and page.locator(".case-origin").inner_text() == text, "way back after presenting")
+        page.locator(".case-origin button").click()
+        require(chapter(page) == "summary" and page.evaluate("document.activeElement.matches('.drill')"), "way back is usable")
+    print("present lists ok")
 
 
 def check_lifelines(browser, folder):
@@ -2382,6 +2475,7 @@ def verify_browser():
             check_changes(browser, Path(tmp))
             check_one_sided(browser, Path(tmp))
             check_present(browser, Path(tmp))
+            check_present_lists(browser, Path(tmp))
             check_lifelines(browser, Path(tmp))
         finally:
             browser.close()
