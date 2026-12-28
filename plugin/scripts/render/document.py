@@ -511,6 +511,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     require(js.count(old) == 1, "unexpected report runtime")
                     js = js.replace(old, "event.target.closest('.viewer-tools,.changes li,.mind .flow-node')")
                 if generator in PRESENT:
+                    # The current row lies above the participants' lines, so let them show through it.
+                    extra += ("@media screen{.viewer .message .row-bg{mix-blend-mode:darken}"
+                              "[data-mode=dark] .viewer .message .row-bg{mix-blend-mode:lighten}}")
                     # A presented diagram fills the window like one in full screen.
                     for old, new in {
                         "const available=": "const presenting=document.documentElement.classList.contains('presenting')\n   const available=presenting?innerHeight-118:",

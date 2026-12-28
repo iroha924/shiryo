@@ -1920,6 +1920,36 @@ def check_present(browser, folder):
     print("present ok")
 
 
+def check_lifelines(browser, folder):
+    """The background of the current message leaves the lines of the participants visible."""
+    from base64 import b64encode
+    from render.document import asset
+    path = folder / "lifelines.html"
+    path.write_text(render(json.loads(asset("examples/example.json"))), encoding="utf8")
+    for scheme in ("light", "dark"):
+        with browser.new_page(offline=True, color_scheme=scheme, viewport=dict(width=1280, height=800)) as page:
+            page.goto(path.as_uri())
+            page.locator("[role=tab][data-section=diagrams]").click()
+            page.locator(".viewer-tools [role=group] button").nth(1).click()
+            for row in page.locator(".message").all():
+                row.locator(".hit").hover()
+                page.wait_for_timeout(250)
+                band = row.locator(".row-bg").bounding_box()
+                lines = page.locator(".lifeline line").evaluate_all("all => all.map(el => el.getBoundingClientRect().left)")
+                image = b64encode(page.screenshot(clip=dict(x=band["x"], y=band["y"] + 2, width=band["width"], height=10))).decode()
+                # Largest difference in brightness between each line and the background beside it.
+                seen = page.evaluate("""async ([data, xs]) => {
+                    const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode()
+                    const canvas = Object.assign(document.createElement('canvas'), {width:image.width, height:image.height})
+                    const context = canvas.getContext('2d'); context.drawImage(image, 0, 0)
+                    const light = (x, y) => context.getImageData(x, y, 1, 1).data.slice(0, 3).reduce((a, b) => a + b) / 3
+                    return xs.map(x => Math.max(...[-1, 0, 1].flatMap(dx => [...Array(image.height).keys()].map(y =>
+                        Math.abs(light(Math.round(x) + dx, y) - light(Math.round(x) + 12, y))))))
+                }""", [image, [x - band["x"] for x in lines]])
+                require(len(seen) > 1 and min(seen) > 15, f"{scheme} lifelines under a message {seen}")
+    print("lifelines ok")
+
+
 def check_map_names(browser, folder):
     """A separator inside a name does not turn siblings into parent and child."""
     root = dict(name="根", children=[dict(name="A", children=[dict(name="B")]), dict(name="A / B"), dict(name="A / B / C")])
@@ -2352,5 +2382,6 @@ def verify_browser():
             check_changes(browser, Path(tmp))
             check_one_sided(browser, Path(tmp))
             check_present(browser, Path(tmp))
+            check_lifelines(browser, Path(tmp))
         finally:
             browser.close()
