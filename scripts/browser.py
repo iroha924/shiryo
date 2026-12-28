@@ -1318,6 +1318,7 @@ def check_tab_position(browser, folder):
             tabs = page.locator("[role=tab]")
             top = lambda: page.evaluate("Math.round(document.getElementById('tabs').getBoundingClientRect().top)")
             for scroll in (0, 70, 400):
+                seen = set()
                 for i in (0, 2, 1, 4, 2, 3, 4, 0):
                     page.evaluate("y => scrollTo(0, y)", scroll)
                     before = top()
@@ -1327,8 +1328,10 @@ def check_tab_position(browser, folder):
                     if top() != before:
                         problems.append(f"{width} scroll {scroll} tab {i}: {before} to {top()}")
                     panel = page.locator("[role=tabpanel]:visible").bounding_box()
-                    if scroll == 400 and not 0 < panel["y"] < 120:
+                    # A chapter left further down continues there, which check_resume covers.
+                    if scroll == 400 and i not in seen and not 0 < panel["y"] < 120:
                         problems.append(f"{width} tab {i} does not start at the top: {panel['y']}")
+                    seen.add(i)
             page.evaluate("scrollTo(0, 0)")
             tabs.nth(2).click()
             if not page.locator("h1").is_visible() or page.locator("h1").bounding_box()["height"] < 30:
@@ -1533,6 +1536,84 @@ def check_drill(browser, folder):
         require(page.locator(".readout:not([hidden])").count() == 1, "unrelated evaluation pins")
         require(not errors, f"drill {errors}")
     print("drill ok")
+
+
+def check_resume(browser, folder):
+    """Returning to a chapter continues where it was left, without moving the tabs or changing its table."""
+    rows = [[f"Q-{i:03}", ("規定", "手続き")[i % 2], str(i * 7 % 101)] + ["値" * 12] * 8 for i in range(200)]
+    table = dict(title="明細", columns=["ID", "分野", "点", *(f"列{i}" for i in range(8))], rows=rows)
+    doc = dict(version=1, id="resume", title="状態", summary=dict(title="要約", text="本文", cards=[["表へ", "見る", "long"], ["別へ", "見る", "other"]]), pages=dict(
+        long=dict(label="表", blocks=[{"text": "前置き。" * 100}, {"table": table}, {"text": "後書き。" * 1500}]),
+        other=dict(label="別", blocks=[{"text": "長い。" * 3000}]), short=dict(label="短い章", blocks=[{"text": "一文。"}])))
+    path = folder / "resume.html"
+    path.write_text(render(doc), encoding="utf8")
+    state = """() => {
+        const sheet = document.querySelector('.sheet'), view = sheet.querySelector('.st-viewport')
+        return [view.scrollTop, view.scrollLeft, sheet.querySelector('tbody tr').dataset.row, sheet.querySelector('.st-search input').value,
+            [...sheet.querySelectorAll('.st-footer select')].map(item => item.value).join(), sheet.querySelectorAll('.st-extra').length,
+            sheet.querySelectorAll('.st-selected').length, [...sheet.querySelectorAll('[aria-sort]')].map(item => item.ariaSort).join()]
+    }"""
+    with browser.new_context(offline=True, viewport=dict(width=1280, height=760)) as context:
+        context.set_default_timeout(8000)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(path.as_uri())
+        y = lambda: round(page.evaluate("scrollY"))
+        rail = lambda: page.evaluate("Math.round(document.getElementById('tabs').getBoundingClientRect().top)")
+
+        def go(name):
+            before = rail()
+            box = page.locator(f"[role=tab][data-section={name}]").bounding_box()
+            page.mouse.click(box["x"] + 20, box["y"] + 20)
+            require(rail() == before, f"{name}: tabs moved from {before} to {rail()}")
+
+        go("long")
+        sheet = page.locator(".sheet")
+        sheet.locator(".st-search input").fill("規定")
+        for _ in range(2):
+            sheet.locator(".st-sort").nth(2).click()
+        sheet.get_by_role("button", name="次のページ").click()
+        sheet.locator("tbody tr").nth(3).get_by_role("button", name="行目の詳細").click()
+        sheet.locator("tbody input[type=checkbox]").nth(1).check()
+        page.evaluate("() => { scrollTo(0, 520); document.querySelector('.st-viewport').scrollTo(130, 220) }")
+        kept = page.evaluate(state)
+        require(kept[:2] == [220, 130] and kept[5:] == [1, 1, "descending"], f"prepared table {kept}")
+        go("other")
+        start = y()
+        require(start < 200, f"new chapter starts at {start}")
+        page.evaluate("scrollTo(0, 900)")
+        go("short")
+        go("long")
+        require(y() == 520 and page.evaluate(state) == kept, f"table chapter {y()} {page.evaluate(state)}")
+        page.keyboard.press("ArrowRight")
+        require(y() == 900, f"keyboard {y()}")
+        # Pressing the current tab goes to its start, and so does a link that names the chapter.
+        go("other")
+        require(y() == start, f"current tab {y()}")
+        page.evaluate("scrollTo(0, 900)")
+        go("summary")
+        page.evaluate("document.querySelector('.jump[href=\"#other\"]').click()")
+        require(y() <= start, f"link {y()}")
+        # From the top of a page nothing scrolls, because the tabs would jump.
+        page.evaluate("scrollTo(0, 900)")
+        go("long")
+        page.evaluate("scrollTo(0, 0)")
+        go("other")
+        require(y() == 0, f"from the top {y()}")
+        # Looking through search results leaves the reading positions alone.
+        page.evaluate("scrollTo(0, 700)")
+        go("long")
+        page.evaluate("scrollTo(0, 520)")
+        page.keyboard.press("ControlOrMeta+k")
+        page.locator("#find-box input").fill("長い。")
+        page.locator(".find-list [data-hit]").last.click()
+        page.keyboard.press("Escape")
+        require(y() == 520 and page.evaluate(state) == kept, f"after search {y()}")
+        go("other")
+        require(y() == 700, f"position after search {y()}")
+        require(not errors, f"resume {errors}")
+    print("resume ok")
 
 
 def check_mixed(browser, folder):
@@ -1868,5 +1949,6 @@ def verify_browser():
             check_tab_position(browser, Path(tmp))
             check_cases(browser, Path(tmp))
             check_drill(browser, Path(tmp))
+            check_resume(browser, Path(tmp))
         finally:
             browser.close()

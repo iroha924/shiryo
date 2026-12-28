@@ -229,6 +229,11 @@ class CaseTests(unittest.TestCase):
                                             {"diagram": dict(id="old-map", mindmap=mindmap())}, {"diagram": dict(id="old-er", er=er())}]
         self.assertEqual(hashlib.sha256(render(old, "1.11.14").encode()).hexdigest(),
                          "29d42436ced1270384f7627105b9cdc136880dc007b7fbd2e7c67d80faa4c099")
+        linked = report([case("a", "wrong", "correct", area="A")], [["A", 2, 0, 2]],
+                        withheld=[dict(area="A", verdicts=["wrong", "correct"], count=1)])
+        linked["pages"]["cases"]["blocks"].append({"diagram": dict(id="old-map", mindmap=mindmap())})
+        self.assertEqual(hashlib.sha256(render(linked, "1.11.15").encode()).hexdigest(),
+                         "7556ced6771d973585ddc99e90151a5ef4c95e2fb20d4474803fd89e3fdc139a")
         with self.assertRaisesRegex(ValueError, "1.11.15"):
             render(report([case("a", "correct")], methods=["x"], withheld=[dict(verdicts=["wrong"], count=1)]), "1.11.14")
         with self.assertRaisesRegex(ValueError, "1.11.14"):

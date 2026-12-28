@@ -21,8 +21,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.15"
-WITHHELD = (GENERATOR,)
+GENERATOR = "1.11.16"
+RESUME = (GENERATOR,)
+WITHHELD = ("1.11.15",) + RESUME
 CASES = ("1.11.14",) + WITHHELD
 CONDITIONS = STEADY_TABS = ("1.11.13",) + CASES
 MINDMAP = ("1.11.12",) + CONDITIONS
@@ -449,6 +450,19 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     js = js.replace(old, old + " // A short chapter needs enough height to stay scrolled this far.\n"
                                     " document.getElementById('page'+i).style.setProperty('--room',"
                                     "scrollY>0?'calc(100vh - '+(tabs.offsetHeight+10)+'px)':'auto')\n")
+                    if generator in RESUME:
+                        # Only the reader's own use of the tabs continues where a chapter was left.
+                        for old, new in {
+                            "function selectTab(i,focus=true){\n":
+                                "const places=new Map()\nfunction selectTab(i,focus=true,resume=false){\n"
+                                " const leaving=Number(document.querySelector('[role=tab][aria-selected=true]')?.dataset.index ?? -1)\n"
+                                " if(focus && leaving>=0)places.set(leaving,scrollY)\n",
+                            "selectTab(Number(e.target.dataset.index))": "selectTab(Number(e.target.dataset.index),true,true)",
+                            "selectTab(keys[e.key])": "selectTab(keys[e.key],true,true)",
+                            "if(focus)history": "\n if(resume && pinned && i!==leaving && places.get(i)>scrollY)window.scrollTo(0,places.get(i))\n if(focus)history",
+                        }.items():
+                            require(js.count(old) == 1, "unexpected report runtime")
+                            js = js.replace(old, new)
                     # Labels stay readable while the arrow passes under them.
                     require(js.count(" edge.append(arrow)\n") == 1, "unexpected report runtime")
                     js = js.replace(" edge.append(arrow)\n", " route.after(arrow)\n")
