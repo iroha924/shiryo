@@ -102,9 +102,9 @@ def ticks(low, high):
     yield high
 
 
-def scatter(data):
+def point_rows(data, keys):
     headers = ["ID"]
-    for key in ("x", "y"):
+    for key in keys:
         axis = data[key]
         fields(axis, "name unit")
         text(axis["name"], 32)
@@ -113,13 +113,17 @@ def scatter(data):
     points = array(data["points"], 1, 2000)
     groups, rows = {}, []
     for i, point in enumerate(points):
-        fields(point, "id x y")
-        x, y = point["x"], point["y"]
-        number(x)
-        number(y)
-        rows.append([point["id"], x, y])
-        groups.setdefault((x, y), []).append(i)
+        fields(point, "id " + " ".join(keys))
+        for key in keys:
+            number(point[key])
+        rows.append([point["id"], *(point[key] for key in keys)])
+        groups.setdefault((point["x"], point["y"]), []).append(i)
     names([row[0] for row in rows], 1, 2000, 64)
+    return headers, rows, groups
+
+
+def scatter(data):
+    headers, rows, groups = point_rows(data, ("x", "y"))
     left, right = bounds([row[1] for row in rows])
     bottom, top = bounds([row[2] for row in rows])
     items = []
@@ -144,7 +148,7 @@ def scatter(data):
     chart = (f'<div class="axes">縦軸　{escape(headers[2])}</div>'
              + canvas(data["title"], 780, 350, items)
              + f'<div class="axes">横軸　{escape(headers[1])}</div>')
-    if len(groups) < len(points):
+    if len(groups) < len(rows):
         chart += '<small>輪のある点には複数のIDがあります。選択すると該当する行をすべて表示します。</small>'
     return chart, headers, rows
 
@@ -578,9 +582,76 @@ def waterfall(data):
     return body, ["項目", "区分", f"増減（{unit}）", f"累計（{unit}）"], rows
 
 
+def bubble(data):
+    headers, rows, groups = point_rows(data, ("x", "y", "size"))
+    require(all(row[3] >= 0 for row in rows), "expected nonnegative bubble size")
+    maximum = max(row[3] for row in rows)
+    unit = data["size"]["unit"]
+    left, right = bounds([row[1] for row in rows])
+    bottom, top = bounds([row[2] for row in rows])
+
+    def horizontal(x):
+        return 160 + 540 * ((x-left)/(right-left))
+
+    def vertical(y):
+        return 316 - 276 * ((y-bottom)/(top-bottom))
+
+    def radius(value):
+        return 24 * math.sqrt(value) / math.sqrt(maximum) if maximum else 0
+
+    items = []
+    for x in ticks(left, right):
+        u = horizontal(x)
+        items.append(f'<path class="guide" d="M{u} 40V316"/>'
+                     f'<text x="{u}" y="369" text-anchor="middle">{x:.6g}</text>')
+    for y in ticks(bottom, top):
+        v = vertical(y)
+        items.append(f'<path class="guide" d="M160 {v}H700"/>'
+                     f'<text x="119" y="{v+5}" text-anchor="end">{y:.6g}</text>')
+    notes = []
+    if maximum:
+        items.append('<circle class="bubble-area" cx="160" cy="417" r="24"/>'
+                     f'<text x="200" y="422">最大 {maximum} {escape(unit)}</text>')
+    else:
+        notes.append(f"全件0 {escape(unit)}")
+    if any(row[3] == 0 for row in rows):
+        notes.append("× は0")
+    if any(0 < radius(row[3]) < 1 for row in rows):
+        notes.append("＋ は円で示せない小さな正の値")
+    if len(groups) < len(rows):
+        notes.append("同じ位置の点を選ぶと、該当する全行を表示します。同じ量の円は重なります。")
+
+    for (x, y), indices in groups.items():
+        sizes = sorted({rows[i][3] for i in indices}, reverse=True)
+        items.append(f'<g transform="translate({horizontal(x)} {vertical(y)})">')
+        for value in sizes:
+            r = radius(value)
+            if r >= 1:
+                items.append(f'<circle class="bubble-area" r="{r}"/>')
+        if sizes[-1] == 0:
+            items.append('<path class="bubble-zero" d="M-5 -5L5 5M-5 5L5 -5"/>')
+        if any(0 < radius(value) < 1 for value in sizes):
+            items.append('<path class="bubble-small" d="M-7 0H7M0 -7V7"/>')
+        label = "、".join(f"{rows[i][0]} {rows[i][3]} {unit}" for i in indices[:3])
+        if len(indices) > 3:
+            label += f" ほか{len(indices)-3}点"
+        attrs = mark(indices, label, f'{x} {data["x"]["unit"]} / {y} {data["y"]["unit"]}')
+        hit = max(10, radius(sizes[0]))
+        items.append(f'<circle r="{hit}" fill="transparent" {attrs}/></g>')
+
+    body = (f'<div class="axes">縦軸　{escape(headers[2])}　｜　円の面積　{escape(headers[3])}</div>'
+            + canvas(data["title"], 780, 452 if maximum else 390, items)
+            + f'<div class="axes">横軸　{escape(headers[1])}</div>')
+    if notes:
+        body += '<small>' + "　".join(notes) + '</small>'
+    return body, headers, rows
+
+
 def plot(data):
     require(isinstance(data, dict), "expected chart object")
-    if data.get("kind") == "waterfall":
+    if data.get("kind") == "bubble":
+        fields(data, "title kind x y size points")
+    elif data.get("kind") == "waterfall":
         fields(data, "title kind unit steps")
     elif data.get("kind") == "histogram":
         fields(data, "title kind unit edges values")
@@ -594,7 +665,9 @@ def plot(data):
         fields(data, "title kind unit labels series")
     text(data["title"], 100)
     kind = data["kind"]
-    if kind == "waterfall":
+    if kind == "bubble":
+        body, headers, rows = bubble(data)
+    elif kind == "waterfall":
         body, headers, rows = waterfall(data)
     elif kind == "histogram":
         body, headers, rows = histogram(data)
@@ -625,8 +698,8 @@ def plot(data):
         else:
             body, headers, rows = bars(data)
     icon = {"pie": 5, "stacked": 6, "heatmap": 7, "scatter": 1, "horizontal": 9, "radar": 1, "boxplot": 6, "histogram": 9,
-            "waterfall": 6}[kind]
+            "waterfall": 6, "bubble": 1}[kind]
     title = data["title"]
-    caption = title if kind in ("scatter", "pie", "radar") else f'{title}（{data["unit"]}）'
+    caption = title if kind in ("scatter", "pie", "radar", "bubble") else f'{title}（{data["unit"]}）'
     return (f'<figure class="plot" data-kind="{kind}"><h2>{ICONS[icon]}{escape(title)}</h2>{body}'
             f'<details><summary>数値を確認</summary>{table(caption, headers, rows)}</details></figure>')

@@ -2,7 +2,7 @@ async function measure(window) {
   const {document, PointerEvent, MouseEvent, innerWidth} = window
   const failures = []
   const {generator:version, document:source} = JSON.parse(document.querySelector('#shiryo-data').textContent)
-  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7'].includes(version)
+  const searchable = ['1.10.0','1.10.1','1.11.0','1.11.1','1.11.2','1.11.3','1.11.4','1.11.5','1.11.6','1.11.7','1.11.8'].includes(version)
   const interactive = ['1.4.0','1.4.1','1.4.2','1.5.0','1.6.0','1.7.0','1.8.0','1.8.1','1.9.0','1.9.1','1.9.2','1.9.3','1.9.4','1.9.5'].includes(version) || searchable
   const tabs = Array.from(document.querySelectorAll('[role=tab]'))
   const initial = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
@@ -373,7 +373,7 @@ async function measure(window) {
         }
         const marks = chart.querySelectorAll('[data-tip]')
         if (!marks.length) {
-          if (['histogram','waterfall'].includes(chart.dataset.kind)) failures.push(section + ' missing ' + chart.dataset.kind)
+          if (['histogram','waterfall','bubble'].includes(chart.dataset.kind)) failures.push(section + ' missing ' + chart.dataset.kind)
           continue
         }
         const targets = new Set([marks[0], marks[marks.length-1]])
@@ -438,7 +438,7 @@ async function measure(window) {
                 failures.push(section + ' radar values')
             })
           }
-          if (input.kind === 'scatter') {
+          if (input.kind === 'scatter' || input.kind === 'bubble') {
             points = input.points
             const grouped = chart.querySelector('[data-rows*=","]')
             if (grouped) targets.add(grouped)

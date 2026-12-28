@@ -40,6 +40,41 @@ class PlotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(report(counts()), "1.8.1")
 
+    def test_bubble(self):
+        chart = dict(scatter(), kind="bubble", size=dict(name="処理数", unit="件"))
+        for point, value in zip(chart["points"], [1, 0, 4]):
+            point["size"] = value
+        doc = report(chart, scatter())
+        raw = render(doc)
+        self.assertEqual(load_report(raw), doc)
+        self.assertIn('data-rows="0,2"', raw)
+        self.assertIn('処理数（件）', raw)
+        self.assertIn('C</th><td>-2</td><td>3</td><td>4</td>', raw)
+        with self.assertRaisesRegex(ValueError, "bubble"):
+            render(doc, "1.11.7")
+        old = render(report(scatter()), "1.11.7")
+        self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
+                         "3e9fb6d58e6611c2aa26c4e37c503dc8545db40ac96d1fbf71171a1e1fca7ac6")
+        self.assertEqual(load_report(old), report(scatter()))
+
+    def test_bubble_limits(self):
+        point = dict(id="A", x=0, y=0, size=0)
+        chart = dict(scatter(), kind="bubble", size=dict(name="量", unit="g"))
+        def generate(points):
+            return render(report(dict(chart, points=points)))
+        for invalid in [[], [point, point], scatter()["points"],
+                        [dict(point, id=str(i)) for i in range(2001)]]:
+            with self.assertRaises(ValueError):
+                generate(invalid)
+        for value in [-1, None, True, float("inf"), 10**12+1]:
+            with self.assertRaises(ValueError):
+                generate([dict(point, size=value)])
+        self.assertIn("全件0", generate([point]))
+        raw = generate([point, dict(point, id="B", size=5e-324), dict(point, id="C", size=10**12)])
+        self.assertIn("5e-324", raw)
+        self.assertIn('class="bubble-small"', raw)
+        self.assertIn('class="bubble-zero"', raw)
+
     def test_waterfall(self):
         chart = dict(kind="waterfall", title="残高", unit="円", steps=[
             dict(kind="start", label="開始", value=10),

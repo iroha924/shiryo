@@ -1,0 +1,8 @@
+.bubble-area{fill:var(--c1);fill-opacity:.32;stroke:var(--c1);stroke-width:1.5}
+.bubble-zero,.bubble-small{stroke:var(--c2);stroke-width:2.5}
+.plot[data-kind=bubble] :is(.axes,output,td,th),#tooltip b{overflow-wrap:anywhere;white-space:normal}
+.plot[data-kind=bubble] table{table-layout:fixed}
+@media screen{
+ .plot[data-kind=bubble] table{min-width:36em}
+ #report .plot[data-kind=bubble] svg [data-tip][aria-pressed=true]{stroke:none;outline:2px dashed var(--ink);outline-offset:3px}
+}

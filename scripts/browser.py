@@ -17,6 +17,17 @@ CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' 
 MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
+BUBBLE = dict(kind="bubble", title="費用と応答時間で見る処理件数",
+              x=dict(name="費用", unit="円"), y=dict(name="応答時間", unit="秒"),
+              size=dict(name="処理件数", unit="件"), points=[
+                  dict(id="処理班A", x=60, y=2, size=1),
+                  dict(id="処理班B", x=30, y=3, size=2),
+                  dict(id="処理班C", x=60, y=2, size=4),
+                  dict(id="処理班D", x=90, y=1, size=3),
+                  dict(id="処理班E", x=120, y=4, size=0),
+              ])
+
+
 WATERFALL = dict(kind="waterfall", title="在庫の増減", unit="個", steps=[
     dict(kind="start", label="月初", value=100),
     dict(kind="delta", label="入荷", value=30),
@@ -59,6 +70,13 @@ def samples(folder):
         doc = json.loads((ROOT / "examples" / (key + ".json")).read_text(encoding="utf8"))["document"]
         images = {}
         if key == "preview-g01":
+            doc["pages"]["bubble"] = {"label": "処理件数", "blocks": [
+                {"chart": BUBBLE},
+                {"chart": dict(BUBBLE, title="近接", points=[
+                    dict(id="近接A", x=-10, y=0, size=1),
+                    dict(id="近接B", x=-9.99, y=0, size=0.00001),
+                ])},
+            ]}
             doc["pages"]["waterfall"] = {"label": "増減", "blocks": [
                 {"chart": WATERFALL},
                 {"chart": dict(WATERFALL, title="残高", steps=[
@@ -160,6 +178,41 @@ def check_table_resize(page):
                 Math.abs(table.offsetWidth - expected) > 1) throw Error('table resize')
         }
     }""")
+
+
+def check_bubble(page):
+    frame = page.frames[1]
+    frame.locator('[role=tab][data-section=bubble]').click()
+    plots = frame.locator('[data-kind=bubble]')
+    group = plots.first.locator('g:has([data-rows="0,2"])')
+    radii = group.locator(".bubble-area").evaluate_all("cs=>cs.map(c=>c.r.baseVal.value)")
+    require(radii == [24, 12], "bubble area ratio")
+    target = group.locator("[data-tip]")
+    for offset in (0, 0.40):
+        width = target.bounding_box()["width"]
+        target.click(position=dict(x=width*(0.5+offset), y=width/2), timeout=5000)
+        require(plots.locator("tr.selected-row th").all_text_contents() == ["処理班A", "処理班C"],
+                "bubble selection")
+        require(target.evaluate("""el=>getComputedStyle(el).stroke === 'none' &&
+                getComputedStyle(el).outlineStyle === 'dashed'"""), "bubble outline")
+        target.press("Escape")
+        require(not plots.locator("tr.selected-row").count(), "bubble reset")
+    for i, label in enumerate(["近接A", "近接B"]):
+        point = plots.nth(1).locator("[data-tip]").nth(i)
+        point.press("Enter")
+        require(plots.locator("tr.selected-row th").all_text_contents() == [label], "bubble keyboard")
+        point.press("Escape")
+    frame.evaluate("""() => {
+        document.getElementById('find-open').click()
+        const input = document.querySelector('#find-box input')
+        input.value = '処理班C'
+        input.dispatchEvent(new Event('compositionend'))
+    }""")
+    hits = frame.locator(".find-list [data-hit]")
+    require(hits.count() == 1, "bubble search")
+    frame.locator("#find-box input").press("Enter")
+    require(plots.first.locator("details .find-hit").is_visible(), "bubble search row")
+    page.keyboard.press("Escape")
 
 
 def check_waterfall(page):
@@ -379,6 +432,7 @@ def verify_browser():
                         require(screen == dict(width=w, height=h, sections=sections, failures=[]),
                                 f"{path.stem}: {screen}")
                     if path.stem.startswith("preview-g01-"):
+                        check_bubble(page)
                         check_waterfall(page)
                         check_confusion(page)
                         check_histogram(page)
@@ -395,6 +449,12 @@ def verify_browser():
                         check_print_resize(page)
                     if path.stem.startswith("preview-g01-"):
                         page.frames[1].evaluate("""() => {
+                            for (const chart of document.querySelectorAll('[data-kind=bubble]')) {
+                                const table = chart.querySelector('details table')
+                                if (!table.offsetHeight || table.scrollWidth > chart.clientWidth+1 ||
+                                    !chart.querySelector('.bubble-area').getBoundingClientRect().width)
+                                    throw Error('bubble print')
+                            }
                             for (const chart of document.querySelectorAll('[data-kind=waterfall]')) {
                                 const table = chart.querySelector('details table')
                                 if (!table.offsetHeight || table.scrollWidth > chart.clientWidth+1 ||
