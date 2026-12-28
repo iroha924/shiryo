@@ -2,19 +2,22 @@
 import base64
 import json
 import re
+from functools import partial
 from html import escape
 
 from core.fonts import face_css, check_content, coverage
 from render.presentation import choose_icon, link_summary, typeset
 from render.network import network
+from render.code import code_html
 from render.sections import panels, page_icon, check_options, keys, page_html, revision_html
 from core.images import verify_assets
 from core import ASSETS
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.1"
-FORMULAS = (GENERATOR,)
+GENERATOR = "1.11.2"
+PRINT_RESIZE = (GENERATOR,)
+FORMULAS = ("1.11.1",) + PRINT_RESIZE
 CODE = ("1.11.0",) + FORMULAS
 RESIZABLE = ("1.10.1",) + CODE
 SEARCH = ("1.10.0",) + RESIZABLE
@@ -233,13 +236,16 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         for page in doc.get("pages", {}).values() for block in page["blocks"]
     )
     math_chars = coverage(name, bundle) if has_math else None
+    snippet = code_html if generator in CODE else None
+    if generator in ("1.11.0", "1.11.1"):
+        snippet = partial(code_html, multiline=False)
     extra = ""
     if extended or modern:
         extra = asset("styles/sections.css")
         for index, (key, page) in enumerate(doc.get("pages", {}).items()):
             body = page_html(page, modern, destinations - {key} if interactive else None, generator in FONT_VERSIONS,
                              generator in PLOTS, inline_diagram if generator in MULTIPLE else None, generator in TABLES,
-                             generator in IMAGES, generator in CODE, math_chars)
+                             generator in IMAGES, snippet, math_chars)
             icon = page_icon(page) if modern else (3, 4, 11, 0)[index % 4]
             pages.append((key, page["label"], icon, body))
         if generator in CODE and any(
@@ -331,7 +337,11 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
             if generator in ("1.8.1",) + PLOTS:
                 extra += asset("styles/fullscreen.css")
                 js += asset("scripts/fullscreen.js")
-                js += asset("scripts/viewer.js" if generator in MULTIPLE else "legacy/viewer-1.9.0.js")
+                viewer = asset("scripts/viewer.js" if generator in MULTIPLE else "legacy/viewer-1.9.0.js")
+                if generator in MULTIPLE and generator not in PRINT_RESIZE:
+                    viewer = viewer.replace(" || matchMedia('print').matches", "")
+                    viewer = viewer.replace(" matchMedia('print').addEventListener('change',layout)\n", "")
+                js += viewer
             else:
                 js += asset("legacy/viewer-1.8.js")
         else:

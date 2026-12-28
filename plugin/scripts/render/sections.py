@@ -4,7 +4,6 @@ import re
 from html import escape
 from urllib.parse import urlsplit
 
-from render.code import code_html
 from render.formulas import formula, paragraph
 from render.plots import plot
 from render.tables import data_table
@@ -149,7 +148,7 @@ def panels(kind, values, destinations=None):
 
 
 def block(item, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=None,
-          images=False, snippets=False, math_chars=None):
+          images=False, snippet=None, math_chars=None):
     allowed = "heading text note code list table chart source"
     if modern:
         allowed += " cards columns comparison timeline"
@@ -169,8 +168,8 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
     if key == "paragraph":
         return paragraph(value, math_chars)
     if modern and key == "code":
-        if snippets and isinstance(value, dict):
-            content = code_html(value)
+        if snippet and isinstance(value, dict):
+            content = snippet(value)
         else:
             text(value)
             content = escape(value)
@@ -231,9 +230,9 @@ def block(item, modern, destinations=None, icon=False, expanded=False, diagram=N
 
 
 def page_html(page, modern, destinations=None, icon=False, expanded=False, diagram=None, tables=False,
-              images=False, snippets=False, math_chars=None):
+              images=False, snippet=None, math_chars=None):
     content = "".join(block(item, modern, destinations, icon, expanded, diagram,
-                            index if tables else None, images, snippets, math_chars)
+                            index if tables else None, images, snippet, math_chars)
                       for index, item in enumerate(page["blocks"]))
     return f'<article class="box content">{content}</article>'
 

@@ -4,7 +4,7 @@
 
 ## 次に着手する作業
 
-開発基盤 D01〜D04 の検証は完了。D05 は macOS と Windows の CI で成功。[S02 の両 OS の CI](https://github.com/iroha924/shiryo/actions/runs/52197961669) も成功。S03 の数式表示を実装。次は C01-1 のレーダーチャート。
+開発基盤 D01〜D04 の検証は完了。D05 は macOS と Windows の CI で成功。[S02 の両 OS の CI](https://github.com/iroha924/shiryo/actions/runs/52197961669) も成功。[S03 の数式表示](https://github.com/iroha924/shiryo/actions/runs/52199535269) と、G02・S02 の表示修正を実装。次は C01-1 のレーダーチャート。
 
 ## 開発環境と配布
 
@@ -321,6 +321,7 @@ G01 の入力検査と表示部品を利用する。各種類に正常例、境�
 | 2026-12-28 | D05 | 修正前は同じタブで ResizeObserver エラーが2件。修正後は手元で67テスト、旧資料7件、両テーマの7サイズ、画像開閉、表の全画面と印刷表示が成功。[両 OS の CI](https://github.com/iroha924/shiryo/actions/runs/52196885695) で再確認 | Windows 実機は未検証 |
 | 2026-12-28 | S02-1〜3 | 修正前は言語付き入力が文字列検査で失敗。修正後は70テストと旧資料7件の照合が成功。Chromium で2テーマ、2書体、7サイズ、明暗、長い行、印刷、検索、コピーに渡す原文を確認。作成・別名更新・原本照合も成功 | [作業ブランチの CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afix%2Fd05-table-image) で両 OS を追跡。Windows 実機、両 CLI からの自然文、実際のクリップボードは未検証 |
 | 2026-12-28 | S03-1〜3 | 修正前は math と paragraph が未対応で失敗。修正後は手元で73テストと旧資料7件の照合が成功。オフライン Chromium で文中式、独立式、原文検索、分数、添字、行列、長い式の印刷表示を確認。書体にない文字を含む同一ページの別名更新と原本照合も成功 | [両 OS の CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afeat%2Fs03-math) で追跡。Windows 実機、紙への印刷、両ホストで自然文からの作成は未検証 |
+| 2026-12-28 | G02・S02 表示修正 | 修正前に印刷中の幅変更で図の座標が不正になり、Python の三重引用符内でキーワードとコメントが誤って色分けされることを確認。修正後は75テスト、旧資料7件、生成形式 1.11.0・1.11.1 のハッシュ照合、印刷からの復帰と改行を含むコピーの検査が成功 | [作業ブランチの CI](https://github.com/iroha924/shiryo/actions/workflows/check.yml?query=branch%3Afix%2Fprint-and-python) で両 OS を確認。紙への印刷は未検証 |
 
 #### D05 の再現条件と修正方針
 
@@ -335,3 +336,8 @@ G01 の入力検査と表示部品を利用する。各種類に正常例、境�
 
 - Python と JSON の基本的な語を生成時に色分けする。HTML に原文と表示用の要素を埋め込むので、閲覧時にオフラインで使える。
 - 実行環境の Python の字句解析に任せる案は見送った。Python の版によって色分けの境界が変わると、以前の HTML と照合できなくなる。
+
+#### G02・S02 の表示修正
+
+- 印刷中は画面用の図の寸法計算を止め、画面へ戻ったときに再計算する。印刷時の CSS の gap は normal になるため、数値に置き換えて画面用の計算を続ける案は見送った。
+- Python の三重引用符を行をまたいで認識し、表示用の色分けだけを各行に分ける。行ごとの解析では文字列の途中で文脈が失われる。

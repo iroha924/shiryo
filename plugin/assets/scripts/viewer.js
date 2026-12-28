@@ -103,7 +103,7 @@ function arrowTip(tip,back){
   }
   let layoutFlow,baseFlow
   function fit(){
-   if(!viewer.offsetWidth)return
+   if(!viewer.offsetWidth || matchMedia('print').matches)return
    const available=id?Math.min(innerHeight-bar.offsetHeight-40,760):innerHeight-viewer.getBoundingClientRect().top-10
    viewer.style.setProperty('--space',Math.floor(available)+'px')
    const frame=active.querySelector('.diagram')
@@ -390,5 +390,6 @@ function arrowTip(tip,back){
  addEventListener('hashchange',route)
  route()
  addEventListener('resize',layout)
+ matchMedia('print').addEventListener('change',layout)
  document.fonts.ready.then(layout)
 })()

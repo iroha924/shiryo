@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import re
@@ -122,6 +123,34 @@ class GeneralTests(unittest.TestCase):
         self.assertIn('data-sign="">if &lt;b&gt;1&lt;/b&gt;</span>', html)
         with self.assertRaises(ValueError):
             render(self.doc, "1.10.1")
+
+    def test_multiline_python(self):
+        from html import unescape
+        from render.code import code_html
+        for delimiter in ('"""', "'" * 3):
+            with self.subTest(delimiter=delimiter):
+                source = (f's = r{delimiter}first\r\nreturn 2 # literal\n'
+                          f'\\{delimiter}\n\nlast{delimiter}; return 3 # outside')
+                html = code_html(dict(text=source, language="py", highlight=[2]))
+                self.assertIn('<span class="tok-string">return 2 # literal</span>', html)
+                self.assertEqual(html.count('class="tok-keyword"'), 1)
+                self.assertEqual(html.count('class="tok-comment"'), 1)
+                self.assertIn('data-line="2" data-sign="!"', html)
+                self.assertEqual(unescape(re.sub("<[^>]+>", "", html)), source)
+
+    def test_pre_fix_diagram_and_code_reports(self):
+        path = Path(__file__).resolve().parents[1] / "examples/preview-g02.json"
+        doc = json.loads(path.read_text(encoding="utf8"))["document"]
+        source = 's = """first\nreturn 2 # literal\nlast"""'
+        doc["pages"]["auto"]["blocks"].append({"code": dict(language="python", text=source)})
+        for version, digest in [
+            ("1.11.0", "5c7cb6af34747efd59bfab7b43f1268200f04afa5f27edd5dcb87347224d2278"),
+            ("1.11.1", "519f4fe0ed70dd253b0c909947bc60df345c9ebd74a5f8d089d4910d5eb5de51"),
+        ]:
+            self.assertEqual(hashlib.sha256(render(doc, version).encode()).hexdigest(), digest)
+        html = render(doc)
+        self.assertTrue('<span class="tok-string">return 2 # literal</span>' in html)
+        self.assertEqual(load_report(html), doc)
 
     def test_code_preserves_line_endings(self):
         from html import unescape

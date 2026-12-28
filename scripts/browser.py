@@ -14,6 +14,7 @@ from review.checks import HEIGHTS, harness
 
 
 CODE_SAMPLE = 'def sample():\n    old = 1\n    new = 2\n\n    return "' + '長' * 140 + '"  # 原文\n'
+MULTILINE_SAMPLE = 'text = """first\r\nreturn 2 # literal\nlast"""\nreturn text'
 
 
 def samples(folder):
@@ -35,6 +36,7 @@ def samples(folder):
                 {"code": dict(text=CODE_SAMPLE, language="python", removed=[2], added=[3], highlight=[5])},
                 {"code": dict(text='{"count": 24, "ok": true}', language="json")},
                 {"code": dict(text="if <unknown> 42", language="other")},
+                {"code": dict(text=MULTILINE_SAMPLE, language="py", highlight=[2])},
             ]}
         if key == "preview-g03":
             path = folder / "sample.png"
@@ -113,7 +115,7 @@ def check_formulas(page):
 def check_code(page):
     frame = page.frames[1]
     frame.locator('[role=tab][data-section=listing]').click()
-    frame.evaluate("""source => {
+    frame.evaluate("""([source, multiline]) => {
         const pre = document.querySelector('[role=tabpanel]:not([hidden]) pre.code')
         const code = pre.querySelector('code')
         const lines = [...code.querySelectorAll('.src-line')]
@@ -126,6 +128,10 @@ def check_code(page):
         const snippets = pre.closest('article').querySelectorAll('pre.code')
         if (!snippets[1].querySelector('.tok-number') || snippets[2].querySelector('[class^=tok-]'))
             throw Error('code language')
+        const literal = snippets[3].querySelector('[data-line="2"] .tok-string')
+        snippets[3].closest('.snippet').querySelector('.copy').click()
+        if (literal?.textContent !== 'return 2 # literal' || copied !== multiline ||
+            snippets[3].querySelectorAll('.tok-keyword').length !== 1) throw Error('multiline string')
         const word = code.querySelector('.tok-keyword')
         const mode = document.getElementById('mode')
         for (let i = 0; i < 2; i++) {
@@ -144,7 +150,28 @@ def check_code(page):
         query.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',bubbles:true}))
         if (!code.matches('.find-hit') || code.textContent !== source) throw Error('code search')
         document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true}))
-    }""", CODE_SAMPLE)
+    }""", [CODE_SAMPLE, MULTILINE_SAMPLE])
+
+
+def check_print_resize(page):
+    frame = page.frames[1]
+    frame.evaluate("""async () => {
+        const diagrams = [...document.querySelectorAll('.viewer [data-messages] .diagram svg.sequence')]
+        if (!diagrams.length) throw Error('missing sequence diagram')
+        for (const width of [1030, 1440]) {
+            window.frameElement.width = width
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+            if (innerWidth !== width || !matchMedia('print').matches) throw Error('print resize')
+            for (const svg of diagrams) {
+                if (!svg.getBoundingClientRect().height || svg.outerHTML.includes('NaN'))
+                    throw Error('invalid printed sequence')
+            }
+        }
+    }""")
+    page.emulate_media(media="screen")
+    frame.locator('[role=tab][data-section=auto]').click()
+    frame.wait_for_function("""() => [...document.querySelectorAll('.viewer [data-messages] .diagram svg.sequence')]
+        .some(svg => svg.getBoundingClientRect().height > 0 && !svg.outerHTML.includes('NaN'))""")
 
 
 def verify_browser():
@@ -187,6 +214,8 @@ def verify_browser():
                     page.emulate_media(media="print")
                     page.wait_for_function("JSON.parse(document.querySelector('pre').textContent).print !== null")
                     printed = json.loads(page.locator("pre").text_content())["print"]
+                    if path.stem.startswith("preview-g02-"):
+                        check_print_resize(page)
                     if path.stem.startswith("preview-g01-"):
                         page.frames[1].evaluate("""() => {
                             const formulas = [...document.querySelectorAll('shiryo-formula')]
