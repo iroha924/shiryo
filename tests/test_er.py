@@ -1,3 +1,5 @@
+import hashlib
+import json
 import random
 import re
 import sys
@@ -6,7 +8,9 @@ from copy import deepcopy
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin/scripts"))
+from core import ASSETS
 from render.document import render
+from render.er import er as er_drawing
 from shiryo import load_report, merge
 
 
@@ -125,6 +129,27 @@ class ErTests(unittest.TestCase):
             for i, (_, _, _, height) in result["nodes"].items():
                 self.assertGreaterEqual(height, sizes[i])
             check_routes(self, lines, result)
+
+    def test_tall_tables_use_more_columns(self):
+        """Many long tables spread sideways instead of shrinking to the height of the page."""
+        def drawing(tables, relations, wide):
+            data = dict(title="記録", description="表が多い例です。", tables=[
+                dict(name=f"表{i}", columns=[dict(name=f"列{n}") for n in range(size)]) for i, size in enumerate(tables)],
+                relations=[{"from": f"表{a}", "columns": ["列1"], "to": f"表{b}", "references": ["列0"],
+                            "from_count": "0..*", "to_count": "1"} for a, b in relations])
+            return tuple(map(int, re.search(r'viewBox="0 0 (\d+) (\d+)"', er_drawing(data, wide)).groups()))
+        many = [10]*6, [(i, i-1) for i in range(1, 6)]
+        self.assertGreater(drawing(*many, False)[1], 560)
+        self.assertLess(drawing(*many, True)[1], drawing(*many, False)[1])
+        few = [3, 3, 3], [(1, 0), (2, 1)]
+        self.assertEqual(drawing(*few, True), drawing(*few, False))
+
+    def test_previous_format(self):
+        doc = report(er())
+        doc["pages"]["first"]["blocks"].append({"diagram": dict(
+            id="flow", network=json.loads((ASSETS / "examples/general.json").read_text(encoding="utf8"))["network"])})
+        self.assertEqual(hashlib.sha256(render(doc, "1.11.23").encode()).hexdigest(),
+                         "00cce908b7b19c676cd1eb5d16127d3384d8753e91b9f74220df1ea3ae4fb91d")
 
 
 if __name__ == "__main__":

@@ -22,8 +22,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.23"
-LISTED = (GENERATOR,)
+GENERATOR = "1.11.24"
+LAYERED = (GENERATOR,)
+LISTED = ("1.11.23",) + LAYERED
 DRAWN = ("1.11.22",) + LISTED
 OUTLINED = ("1.11.21",) + DRAWN
 SETTLED = ("1.11.20",) + OUTLINED
@@ -213,7 +214,8 @@ def diagrams(doc, generator, identifier=None):
     if "network" in doc:
         data = doc["network"]
         require(not isinstance(data, dict) or "icons" not in data or generator in DRAWN, "network icons require generator 1.11.22 or later")
-        content = network(data, compact=generator in VIEWERS, precise=generator in PRECISE, dense=generator in ROUTED, apart=generator in DRAWN)
+        content = network(data, compact=generator in VIEWERS, precise=generator in PRECISE, dense=generator in ROUTED, apart=generator in DRAWN,
+                          layered=generator in LAYERED)
         hint = ("番号は一覧の経路に対応。クリックで固定、余白で解除" if generator in ROUTED else
                 "図と番号付きの説明は連動します。クリックで固定、余白で解除"
                 if generator in VIEWERS else "番号は出発点を示します。クリックで固定、余白で解除")
@@ -241,7 +243,7 @@ def diagrams(doc, generator, identifier=None):
                             content, data["description"]))
     if "er" in doc:
         data = doc["er"]
-        content = er(data)
+        content = er(data, wide=generator in LAYERED)
         parts.append(figure(12, data["title"], "PK 主キー、FK 外部キー。線の端は鳥の足記法（○は0、縦線は1、三つ又は多）", content, data["description"]))
     if "gantt" in doc:
         data = doc["gantt"]
@@ -562,6 +564,19 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                         }.items():
                             require(viewer.count(old) == 1, "unexpected viewer runtime")
                             viewer = viewer.replace(old, new)
+                if routed and generator in LAYERED:
+                    # The list grows below the drawing, so the drawing may use the height once kept for it.
+                    old = "Math.min(available+more,extent"
+                    require(viewer.count(old) == 1, "unexpected viewer runtime")
+                    viewer = viewer.replace(old, "Math.min(available+more+list,extent")
+                if generator in LAYERED:
+                    # Branches side by side keep their proportions in full screen.
+                    old = "factor>0){\n     const chain"
+                    require(viewer.count(old) == 1, "unexpected viewer runtime")
+                    viewer = viewer.replace(old, "!frame.querySelector('[data-layers]') && " + old)
+                    old = "const fontScale=full?"
+                    require(viewer.count(old) == 1, "unexpected viewer runtime")
+                    viewer = viewer.replace(old, old + "frame.querySelector('[data-layers]')?18/14:")
                 if "mindmap" in routed:
                     # Pressing a topic opens its branch, so it is neither selected nor dragged as a button.
                     for old, new, times in (

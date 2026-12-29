@@ -207,12 +207,19 @@ async function measure(window) {
           if (columns.length && columns.at(-1).right-columns[0].left < frame.clientWidth*.7)
             failures.push('fullscreen actors too close')
           const system = frame.querySelector('.routed')
-          if (!system && marks.length>=5 && height < frame.clientHeight*.72) failures.push('fullscreen drawing height')
+          const layered = frame.querySelector('[data-layers]')
+          if (!system && !layered && marks.length>=5 && height < frame.clientHeight*.72) failures.push('fullscreen drawing height')
           if (frame.scrollWidth>frame.clientWidth+1 || frame.scrollHeight>frame.clientHeight+1)
             failures.push('fullscreen clipping')
           const label = frame.querySelector('.flow-node text, .message text')
           if (parseFloat(window.getComputedStyle(label).fontSize)*label.getScreenCTM().a > 18.1)
             failures.push('fullscreen type')
+          if (layered) {
+            const box = layered.getBoundingClientRect()
+            if (box.width < frame.clientWidth*.9 && box.height < frame.clientHeight*.9 &&
+                parseFloat(window.getComputedStyle(label).fontSize)*label.getScreenCTM().a < 16)
+              failures.push('fullscreen branches size')
+          }
           if (system) {
             const box = system.getBoundingClientRect()
             const list = figure.querySelector('.changes')

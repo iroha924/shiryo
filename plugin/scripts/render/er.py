@@ -7,6 +7,8 @@ from render.routes import Spacing, drawing, layout, path, units
 SPACING = Spacing(port=16, track=10, margin=24, pad=24, title=8, gap=24, stub=48)
 HEAD = 28
 ROW = 20
+# Room for a drawing on a common laptop, used to choose the number of columns.
+ROOM = 1016, 560
 COUNTS = ("1", "0..1", "0..*", "1..*")
 
 
@@ -51,14 +53,14 @@ def check(data):
     return tables
 
 
-def arrange_tables(sizes, lines):
+def arrange_tables(sizes, lines, limit=3):
     """Improve a referenced-first placement by moving one table at a time."""
     depth = [0]*len(sizes)
     for _ in sizes:
         for a, b in lines:
             if a != b:
-                depth[a] = min(2, max(depth[a], depth[b]+1))
-    columns = [[n for n, level in enumerate(depth) if level == col] for col in range(3)]
+                depth[a] = min(limit-1, max(depth[a], depth[b]+1))
+    columns = [[n for n, level in enumerate(depth) if level == col] for col in range(limit)]
 
     def cost(columns):
         place, tallest = {}, 0
@@ -82,7 +84,7 @@ def arrange_tables(sizes, lines):
         improved = False
         for node in range(len(sizes)):
             rest = [[n for n in column if n != node] for column in columns]
-            for col in range(3):
+            for col in range(limit):
                 for row in range(len(rest[col])+1):
                     trial = [column[:row]+[node]+column[row:] if i == col else column for i, column in enumerate(rest)]
                     value = cost(trial)
@@ -104,16 +106,28 @@ def ending(x, y, side, value):
     return f'<g class="er-end"><path d="{shape}{"" if zero else f"M{least} {y-5}v10"}"/>{zero}</g>'
 
 
-def er(data):
+def er(data, wide=False):
     tables = check(data)
     index = {name: i for i, name in enumerate(tables)}
     sizes = [HEAD+ROW*len(columns) for columns in tables.values()]
     lines = [(index[link["from"]], index[link["to"]]) for link in data["relations"]]
-    columns = arrange_tables(sizes, lines)
     spans = [max(13*units(name)+24, *(58+13*units(c["name"])+(20+12*units(c["type"]) if "type" in c else 0)
                                       for c in items.values())) for name, items in tables.items()]
-    widths = [max(120, *(-(-int(spans[n]+1)//2)*2 for n in nodes)) for nodes in columns]
-    plan = layout(columns, widths, lines, SPACING, sizes)
+
+    def plan_columns(limit):
+        columns = arrange_tables(sizes, lines, limit)
+        widths = [max(120, *(-(-int(spans[n]+1)//2)*2 for n in nodes)) for nodes in columns]
+        return layout(columns, widths, lines, SPACING, sizes)
+
+    def scale(plan):
+        return min(1, ROOM[0]/plan["width"], ROOM[1]/plan["height"])
+
+    plan = plan_columns(3)
+    for limit in (4, 5) if wide else ():
+        # More columns help only a drawing that is taller than its room.
+        trial = plan_columns(limit)
+        if scale(trial) > scale(plan)*1.05:
+            plan = trial
     parts = drawing("er", plan, data["description"])
     notes = []
     for i, (link, (a, b), points) in enumerate(zip(data["relations"], lines, plan["routes"])):

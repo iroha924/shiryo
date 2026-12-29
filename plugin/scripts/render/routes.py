@@ -62,7 +62,7 @@ def overlapping(routes):
                for n, (a, b, i) in enumerate(spans) for c, d, j in spans[:n])
 
 
-def arrange(columns, widths, lines, space, sizes, shift):
+def arrange(columns, widths, lines, space, sizes, shift, centered=False):
     place = {node: (col, row) for col, nodes in enumerate(columns) for row, node in enumerate(nodes)}
     ports = defaultdict(list)
     inner, tracks, bus = defaultdict(list), defaultdict(list), []
@@ -96,8 +96,10 @@ def arrange(columns, widths, lines, space, sizes, shift):
         return -(-max(least, busiest[group]*space.port+12)//space.port)*space.port
 
     tops, heights, bottom = {}, {}, 0
+    totals = [sum(height(node, sizes[node])+space.gap for node in nodes) for nodes in columns] if centered else []
     for col, nodes in enumerate(columns):
-        y = space.title
+        # Half port steps keep centered columns on the port grid.
+        y = space.title+((max(totals)-totals[col])//space.port*(space.port//2) if centered else 0)
         for row in range(max(map(len, columns)) if sizes is None else len(nodes)):
             node = nodes[row] if row < len(nodes) else None
             size = height(row, 48) if sizes is None else height(node, sizes[node])

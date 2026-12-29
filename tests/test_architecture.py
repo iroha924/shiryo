@@ -258,6 +258,55 @@ class IconTests(unittest.TestCase):
                     self.assertFalse(any(y == level and low < b and a < high for level, a, b in taken), size)
                     taken.append((y, low, high))
 
+    def test_flow_layers(self):
+        """Branches that join again stand side by side, and no route covers a box or another route."""
+        flow = dict(title="分岐", description="分かれて合流します。", nodes=["受付", "在庫", "配送先", "照合", "出荷"],
+                    edges=[[0, 1, "a"], [0, 2, "b"], [1, 3, "c"], [2, 3, "d"], [3, 0, "e"], [3, 4, "f"]])
+        body = network(flow, True, True, True, True, True)
+        boxes = re.findall(r'<rect x="(\d+)" y="(\d+)"', body)
+        self.assertIn("data-layers", body)
+        self.assertEqual(boxes[1][1], boxes[2][1])
+        self.assertLess(int(boxes[0][1]), int(boxes[1][1]))
+        chain = {**flow, "edges": [[0, 1, "a"], [1, 2, "b"], [2, 3, "c"], [3, 4, "d"], [4, 0, "e"]]}
+        self.assertNotIn("data-layers", network(chain, True, True, True, True, True))
+
+        rng = random.Random(5)
+        drawn = 0
+        for _ in range(400):
+            size = rng.randint(3, 14)
+            edges = [[rng.randrange(n), n, "進む"] for n in range(1, size)]
+            edges += [[rng.randrange(size), rng.randrange(size), "他"] for _ in range(rng.randint(1, 6))]
+            icons = [rng.choice([None, "basic:box"]) for _ in range(size-1)]+["basic:box"]
+            data = dict(title="任意", description="任意の流れです。", edges=edges, icons=icons,
+                        nodes=[rng.choice(["箱", "長い名前の工程", "とても長い名前を持つ工程"])+str(n) for n in range(size)])
+            try:
+                body = network(data, True, True, True, True, True)
+            except ValueError as error:
+                self.assertIn("six ports", str(error))
+                continue
+            if "data-layers" not in body:
+                continue
+            drawn += 1
+            width, height = map(float, re.search(r'viewBox="0 0 (\S+) (\S+)"', body).groups())
+            boxes = [tuple(map(float, box)) for box in re.findall(
+                r'data-node="n\d+"><rect x="(\S+)" y="(\S+)" width="(\S+)" height="(\S+)" rx="8"', body)]
+            self.assertEqual(len(boxes), size)
+            segments = []
+            for i, route in enumerate(re.findall(r'class="route"[^>]* d="([^"]+)"', body)):
+                points = [tuple(map(float, point)) for point in re.findall(r"(?:^M|Q)(\S+) ([\d.]+)|L(\S+) ([\d.]+)$", route)
+                          for point in [[value for value in point if value]]]
+                for (x, y), (z, w) in zip(points, points[1:]):
+                    self.assertTrue(x == z or y == w, route)
+                    self.assertTrue(0 <= min(x, z) and max(x, z) <= width and 0 <= min(y, w) and max(y, w) <= height, route)
+                    segments.append((i, min(x, z), min(y, w), max(x, z), max(y, w)))
+            for i, x, y, z, w in segments:
+                for left, top, wide, tall in boxes:
+                    self.assertFalse(x < left+wide and z > left and y < top+tall and w > top, edges)
+                for j, a, b, c, d in segments:
+                    if i < j:
+                        self.assertFalse(x == z == a == c and y < d and b < w or y == w == b == d and x < c and a < z, edges)
+        self.assertGreater(drawn, 150)
+
     def test_line_icons_hold_shapes_only(self):
         # Page styles for boxes would reach a rect, and a style element would reach the whole page.
         for body in shelf("basic").values():

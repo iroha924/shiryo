@@ -65,6 +65,9 @@ ARCHITECTURE = dict(
 ICON_FLOW = dict(title="受付の流れ", description="受付から連絡まで。", nodes=["受け取る", "長"*14, "確かめる", "知らせる"],
                  edges=[[0, 1, "番号"], [1, 2, "内容"], [2, 1, "再確認"], [2, 3, "結果"]],
                  icons=["basic:inbox", "basic:search", None, "logo:github-icon"])
+JOINED_FLOW = dict(title="切り分け", description="原因ごとに分かれ、最後に確かめ直す。",
+                   nodes=["記録が出ない", "診断を実行", "版が古い", "未登録", "未承認", "DB が壊れた", "もう一度確認"],
+                   edges=[[0, 1, "まず実行"]]+[[1, i, "原因を表示"] for i in range(2, 6)]+[[i, 6, "直した"] for i in range(2, 6)]+[[6, 1, "まだ出ない"]])
 ICON_TREE = dict(title="振り分け", description="窓口から担当へ。", nodes=["窓口", "請求", "長"*14, "契約", "障害", "開発", "再現"],
                  edges=[[0, 1, "支払い"], [0, 2, "その他"], [0, 3, "更新"], [0, 4, "動かない"], [4, 5, "不具合"], [4, 6, "確認"]],
                  icons=["basic:layout-dashboard", None, "logo:slack-icon", None, None, None, None])
@@ -235,6 +238,14 @@ RADAR = dict(kind="radar", title="配送プランの比較", axes=[
 ], series={"標準": [98, 350, 3, 47, 5], "速達": [99, 700, 1, 40, 5], "地域限定": [90, 800, 2, 15, 10]})
 
 
+def tall_er():
+    """Long tables that would shrink to the page height in three columns."""
+    return dict(title="記録のデータ", description="列の多い8表です。", tables=[
+        dict(name=f"table_{i}", columns=[column("id", "bigint", True)]+[column(f"column_{n}", "text") for n in range(size)])
+        for i, size in enumerate((5, 7, 8, 11, 6, 5, 2, 6))], relations=[
+        relation(f"table_{a}", ["column_0"], f"table_{b}", ["id"]) for a, b in ((1, 0), (2, 1), (3, 0), (4, 3), (5, 3), (6, 3), (7, 0), (4, 2))])
+
+
 def samples(folder):
     from PIL import Image
     for key in ("preview-classic", "preview-g01", "preview-g02", "preview-g03"):
@@ -323,10 +334,12 @@ def samples(folder):
                 {"diagram": dict(id="arch-all", architecture=dense_architecture())},
                 {"diagram": dict(id="flow-icons", network=ICON_FLOW)},
                 {"diagram": dict(id="tree-icons", network=ICON_TREE)},
+                {"diagram": dict(id="flow-joined", network=JOINED_FLOW)},
             ]}
             doc["pages"]["er"] = {"label": "データ", "blocks": [
                 {"diagram": dict(id="er-order", er=ER)},
                 {"diagram": dict(id="er-all", er=dense_er())},
+                {"diagram": dict(id="er-tall", er=tall_er())},
             ]}
             doc["pages"]["gantt"] = {"label": "日程", "blocks": [
                 {"diagram": dict(id="gantt-plan", gantt=GANTT)},
