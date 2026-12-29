@@ -22,8 +22,9 @@ from render.cases import cases
 from render.charts import ICONS, bars, charts, figure
 from core.model import DEFAULT_FONT, ID, TOKEN, fields, require, validate, validate_diagram
 
-GENERATOR = "1.11.22"
-DRAWN = (GENERATOR,)
+GENERATOR = "1.11.23"
+LISTED = (GENERATOR,)
+DRAWN = ("1.11.22",) + LISTED
 OUTLINED = ("1.11.21",) + DRAWN
 SETTLED = ("1.11.20",) + OUTLINED
 PRESENT = ("1.11.19",) + SETTLED
@@ -549,6 +550,18 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
                     }.items():
                         require(viewer.count(old) == 1, "unexpected viewer runtime")
                         viewer = viewer.replace(old, new)
+                    if generator in LISTED:
+                        # The page grows with the list below a drawing, so no connection hides behind a scroll bar.
+                        for old, new in {
+                            "   const extent=":
+                                "   const more=list && !full?Math.max(0,listed+2-168):0\n"
+                                "   active.style.setProperty('--listed',168+more+'px')\n   const extent=",
+                            "list?natural+12+Math.max(168,listed)": "list?natural+12+Math.max(168,listed+2)",
+                            "Math.min(available,extent": "Math.min(available+more,extent",
+                            "-player-list": "-player-list-more",
+                        }.items():
+                            require(viewer.count(old) == 1, "unexpected viewer runtime")
+                            viewer = viewer.replace(old, new)
                 if "mindmap" in routed:
                     # Pressing a topic opens its branch, so it is neither selected nor dragged as a button.
                     for old, new, times in (
@@ -802,6 +815,9 @@ def render(doc, generator=GENERATOR, bundle=None, previous="", images=None):
         if generator in DRAWN:
             # A figure taller than one page left the page before it blank.
             extra += "@media print{.viewer figure:has([data-wide]){break-inside:auto}}"
+        if generator in LISTED:
+            extra += ("@media screen{#report .viewer .network-wrap:has([data-wide])"
+                      "{grid-template-rows:minmax(0,auto) minmax(var(--listed,168px),1fr)}}")
     networks = [doc.get("network"), *(block["diagram"].get("network") for page in doc.get("pages", {}).values()
                                       for block in page["blocks"] if isinstance(block, dict) and "diagram" in block)]
     if "architecture" in diagram_kinds or any(data and "icons" in data for data in networks):

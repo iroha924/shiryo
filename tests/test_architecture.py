@@ -119,6 +119,8 @@ class ArchitectureTests(unittest.TestCase):
             render(report(shop()), "1.11.21")
         old = render(sample(), "1.11.21")
         self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), "dbc54ad1bfbed1053a453dccee33d92c8dfe0b7f67d79fd7188a5440852b7736")
+        drawn = render(report(shop()), "1.11.22")
+        self.assertEqual(hashlib.sha256(drawn.encode()).hexdigest(), "becf46eab5cc21285dbf5030f84370f02571afce386b755e0a5da3c393d31e28")
         flow = dict(title="受付", description="受付の流れ", nodes=["受け取る", "知らせる"], edges=[[0, 1, "番号"]])
         self.assertIn("受け取る", render(report(flow, "network"), "1.11.21"))
         flow["icons"] = ["basic:inbox", None]

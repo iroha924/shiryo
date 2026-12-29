@@ -229,7 +229,15 @@ async function measure(window) {
         choices[0].click()
         // From 1.11.13 the heading stays on the diagram tab, so a tall figure starts below the fold.
         if (id || since('1.11.13')) viewer.scrollIntoView({block:'center',behavior:'instant'})
-        if (!visible(viewer) || viewer.querySelectorAll('figure:not([hidden])').length!==1) failures.push('viewer bounds')
+        // From 1.11.23 a long connection list may pass the fold, but the drawing and its tools still fit the window.
+        const rail = document.getElementById('tabs').offsetHeight
+        const tall = since('1.11.23') && viewer.querySelector('.flow[data-wide]') && viewer.offsetHeight > window.innerHeight-rail
+        if (tall) {
+          viewer.scrollIntoView({block:'start',behavior:'instant'})
+          window.scrollBy({top:-rail-8,behavior:'instant'})
+        }
+        const shown = tall ? visible(viewer.querySelector('.viewer-tools')) && visible(viewer.querySelector('.diagram')) : visible(viewer)
+        if (!shown || viewer.querySelectorAll('figure:not([hidden])').length!==1) failures.push('viewer bounds')
         const link = viewer.querySelector('.tools a')
         if (!link || link.target!=='_blank' || !link.relList.contains('noopener') || !visible(link)) failures.push('new tab')
         const tree = viewer.querySelector('.flow')
@@ -239,6 +247,7 @@ async function measure(window) {
           const stacked = tree.hasAttribute('data-wide')
           if (stacked && (list.getBoundingClientRect().top < tree.getBoundingClientRect().bottom ||
               list.clientHeight < 100)) failures.push('connection list below')
+          if (stacked && since('1.11.23') && list.scrollHeight > list.clientHeight+1) failures.push('connection list cut')
           checkDrawing(tree, (list && !stacked ? list : tree.parentElement).getBoundingClientRect().top, 8)
           if (tree.hasAttribute('data-tree') && [...tree.querySelectorAll('.route')].some(route => {
             const end = route.getTotalLength()
