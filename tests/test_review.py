@@ -58,7 +58,7 @@ class TestReview(unittest.TestCase):
 
     def test_finish_keeps_earlier_look(self):
         doc = dict(json.loads(self.args.input.read_text()), theme="kohaku", font="Sample Sans")
-        self.args.input.write_text(render(doc, "1.11.11", other_font()), encoding="utf8")
+        self.args.input.write_bytes(render(doc, "1.11.11", other_font()).encode())
         self.args.action = "update"
         self.args.patch = self.draft.with_suffix(".json")
         self.args.patch.write_text('{"id":"demo","changes":{"title":"new"}}')
