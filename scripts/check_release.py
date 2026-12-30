@@ -53,6 +53,7 @@ def development(root):
         yield f"examples/{name}.json"
     for name in ("architecture", "cases", "er", "flow", "gantt", "line", "mindmap", "sankey", "sequence"):
         yield f"docs/images/{name}.png"
+    yield from ("docs/shiryo.json", "docs/shiryo.html")
     for pattern in ("tests/test_*.py", "scripts/*.py", "evals/*/prompt.md", "evals/*/case.yaml", "evals/*/prepare.sh",
                     "evals/*/graders/*.md"):
         for path in root.glob(pattern):
