@@ -15,7 +15,7 @@ Markdown の取り込みには markdown-it-py、Excel には openpyxl、画像�
 
 ## macOS と Windows での導入
 
-Git と Python 3.9 以上を用意します。会社の PC では利用を許可されたアカウントと環境で実行してください。リポジトリは公開しているので、GitHub の閲覧権限は要りません。まず main を読めることを確認します。
+Git と Python 3.9 以上を用意します。会社の PC では利用を許可されたアカウントと環境で実行してください。まず main を読めることを確認します。
 
 ```sh
 git ls-remote --exit-code https://github.com/iroha924/shiryo.git refs/heads/main

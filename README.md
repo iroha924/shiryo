@@ -41,7 +41,7 @@ Shiryo 自身を説明する資料を、Shiryo で作りました。しくみの
 
 ## 導入
 
-Python 3.9 以上と Git が必要です。このリポジトリは公開しているので、GitHub の閲覧権限は要りません。
+Python 3.9 以上と Git が必要です。
 
 Claude Code の場合:
 
